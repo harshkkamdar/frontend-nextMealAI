@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import type { ComponentType } from 'react'
+import { useEffect, useRef, type ComponentType } from 'react'
 import { GeoMark } from '@/components/shared/geo-avatar'
 import { cn } from '@/lib/utils'
 import { haptic } from '@/lib/platform/app'
@@ -54,7 +54,44 @@ export function TabBar() {
   const geoDone = useUIStore((state) => state.geoDone)
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
 
-  const item = ({ label, href, icon: Icon }: (typeof SIDE)[number]) => {
+  // iOS Safari (reproduced with Reduce Motion + Prefer Cross-Fade, George 24 Nov): once the keyboard closes, the fixed
+  // layer can stay shorter than the screen until a reload (visualViewport.height < innerHeight), so the bar floats up the
+  // page. While that lasts, the bar sits in the page at the screen's bottom instead.
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const nav = navRef.current
+    const viewport = window.visualViewport
+    if (!nav || !viewport) return
+    const stuck = () => {
+      const typing = document.activeElement?.matches('input, textarea, [contenteditable]')
+      return !typing && viewport.scale === 1 && window.innerHeight - viewport.height > 1
+    }
+    const pin = (on: boolean) => {
+      nav.style.position = on ? 'absolute' : ''
+      nav.style.bottom = on ? 'auto' : ''
+      nav.style.top = on ? `${window.scrollY + window.innerHeight - nav.offsetHeight}px` : ''
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // The keyboard's closing animation looks the same for ~250 ms, so only a short viewport that lasts pins the bar.
+    const place = () => {
+      clearTimeout(timer)
+      if (!stuck()) pin(false)
+      else if (nav.style.position) pin(true)
+      else timer = setTimeout(() => pin(stuck()), 600)
+    }
+    place()
+    viewport.addEventListener('resize', place)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, { passive: true })
+    return () => {
+      clearTimeout(timer)
+      viewport.removeEventListener('resize', place)
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place)
+    }
+  }, [])
+
+  const item =({ label, href, icon: Icon }: (typeof SIDE)[number]) => {
     const active = isActive(href)
     return (
       <Link
@@ -81,6 +118,7 @@ export function TabBar() {
 
   return (
     <nav
+      ref={navRef}
       aria-label="Main"
       aria-hidden={hidden || undefined}
       inert={hidden || undefined}

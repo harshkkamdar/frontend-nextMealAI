@@ -32,6 +32,34 @@ describe('TabBar (George nav)', () => {
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
   })
 
+  it('sits in the page at the screen bottom while iOS leaves the viewport short after the keyboard', () => {
+    vi.useFakeTimers()
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, scale: 1 })
+    Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true })
+    const resize = (short: number) => act(() => { viewport.height = window.innerHeight - short; viewport.dispatchEvent(new Event('resize')) })
+    try {
+      render(<TabBar />)
+      const nav = screen.getByRole('navigation')
+      // The keyboard closing passes through a short viewport for a moment: that alone moves nothing.
+      resize(370)
+      act(() => { vi.advanceTimersByTime(300) })
+      resize(0)
+      act(() => { vi.advanceTimersByTime(600) })
+      expect(nav.style.position).toBe('')
+
+      resize(42)
+      act(() => { vi.advanceTimersByTime(600) })
+      expect(nav.style.position).toBe('absolute')
+      expect(nav.style.top).toBe(`${window.scrollY + window.innerHeight - nav.offsetHeight}px`)
+      resize(0)
+      expect(nav.style.position).toBe('')
+      expect(nav.style.top).toBe('')
+    } finally {
+      Object.defineProperty(window, 'visualViewport', { value: undefined, configurable: true })
+      vi.useRealTimers()
+    }
+  })
+
   it('slides away on full-screen flows', () => {
     route.pathname = '/chat/session'
     render(<TabBar />)
