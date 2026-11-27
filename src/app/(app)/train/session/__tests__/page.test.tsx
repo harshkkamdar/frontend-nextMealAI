@@ -46,7 +46,7 @@ describe('Opening a past workout', () => {
     const totals = screen.getByRole('region', { name: 'Session totals' })
     expect(totals.textContent).not.toContain('NaN')
     expect(totals.textContent).toContain('10kg')
-    expect(screen.getByText('Best 1 kg × 10 · 2 sets')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Cable Fly sets' }).textContent).toBe('1 kg × 10BW × 10')
   })
 })
 
@@ -96,7 +96,7 @@ describe('A workout under way', () => {
 
     await waitFor(() => expect(mocks.completeWorkoutSession).toHaveBeenCalled())
     expect(mocks.updateWorkoutSession.mock.lastCall![1].exercises[0].sets[0]).toMatchObject({ completed: true, actual_seconds: 65, actual_reps: null })
-    expect(await screen.findByText('Best 65 s · 1 set')).toBeInTheDocument()
+    expect((await screen.findByRole('list', { name: 'Plank sets' })).textContent).toBe('65 s')
     expect(screen.queryByText(/reps/)).toBeNull()
   })
 

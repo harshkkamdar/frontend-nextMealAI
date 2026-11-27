@@ -148,9 +148,12 @@ export interface ExerciseCompare {
   name: string
   /** A timed exercise: `reps` below hold seconds. */
   timed: boolean
-  setsDone: number
+  /** Today's done sets in order. */
+  sets: { kg: number | null; reps: number }[]
   best: { kg: number | null; reps: number } | null
   last: { kg: number | null; reps: number } | null
+  /** Reps (a timed exercise's seconds) gained on the done sets that have a last time; null when none has. */
+  repDelta: number | null
   volume: number
   lastVolume: number
 }
@@ -163,54 +166,62 @@ const better = (a: { kg: number | null; reps: number } | null, b: { kg: number |
 export function compareExercise(exercise: SessionExercise): ExerciseCompare {
   let best: ExerciseCompare['best'] = null
   let last: ExerciseCompare['last'] = null
+  let repDelta: number | null = null
   let volume = 0
   let lastVolume = 0
+  const sets: ExerciseCompare['sets'] = []
   const timed = !!exercise.duration_seconds
   for (const set of exercise.sets) {
+    // Carried forward from last time's actual_reps (an old row's range string lands here too), or a timed set's seconds.
+    const previous = timed ? set.previous_seconds : set.previous_reps
     if (set.completed) {
       const kg = set.actual_weight_kg ?? null
       const reps = timed ? setSeconds(set, exercise) : num(set.actual_reps)
+      sets.push({ kg, reps })
       best = better(best, { kg, reps })
       if (!timed) volume += num(kg) * reps
+      if (previous != null) repDelta = (repDelta ?? 0) + reps - num(previous)
     }
-    // Carried forward from last time's actual_reps (an old row's range string lands here too), or a timed set's seconds.
-    const previous = timed ? set.previous_seconds : set.previous_reps
     if (previous != null) {
       const reps = num(previous)
       last = better(last, { kg: set.previous_weight_kg ?? null, reps })
       if (!timed) lastVolume += num(set.previous_weight_kg) * reps
     }
   }
-  return { name: exercise.name, timed, setsDone: exercise.sets.filter((set) => set.completed).length, best, last, volume, lastVolume }
+  return { name: exercise.name, timed, sets, best, last, repDelta, volume, lastVolume }
 }
 
-/** "Best 75 kg × 8 · 4 sets" under each exercise on the receipt. */
-export function bestText(c: ExerciseCompare): string {
-  if (!c.best) return 'Not done'
-  const sets = `${c.setsDone} ${c.setsDone === 1 ? 'set' : 'sets'}`
-  const amount = c.timed ? `${c.best.reps} s` : null
-  return c.best.kg == null ? `Best ${amount ?? `${c.best.reps} reps`} · ${sets}` : `Best ${formatKg(c.best.kg)} kg × ${amount ?? c.best.reps} · ${sets}`
+/** Each done set under its exercise on the receipt: "47.5 kg × 8", "BW × 12" or a timed set's "45 s". */
+export function setTexts(c: ExerciseCompare): string[] {
+  return c.sets.map(({ kg, reps }) => (c.timed ? `${kg == null ? '' : `${formatKg(kg)} kg × `}${reps} s` : `${kg == null ? 'BW' : `${formatKg(kg)} kg`} × ${reps}`))
 }
 
-/** The receipt's right-hand column: weight change first, then reps, else "Same as last". Up is true when it went up. */
+/**
+ * The receipt's right-hand column: the top weight's change first, then the reps gained set for set (George: 8, 8, 6
+ * after 8, 7, 5 is +2 reps, not the same), else "Matched". Up is true when it went up.
+ */
 export function deltaText(c: ExerciseCompare): { text: string; up: boolean } {
   if (!c.best) return { text: 'Skipped', up: false }
   if (!c.last) return { text: 'First time', up: false }
   const dKg = Math.round(((c.best.kg ?? 0) - (c.last.kg ?? 0)) * 100) / 100
   if (dKg !== 0) return { text: `${dKg > 0 ? '+' : '−'}${formatKg(Math.abs(dKg))} kg`, up: dKg > 0 }
-  const dReps = c.best.reps - c.last.reps
+  const dReps = c.repDelta ?? c.best.reps - c.last.reps
   if (dReps !== 0) return { text: `${dReps > 0 ? '+' : '−'}${Math.abs(dReps)}${c.timed ? ' s' : ` ${Math.abs(dReps) === 1 ? 'rep' : 'reps'}`}`, up: dReps > 0 }
-  return { text: 'Same as last', up: false }
+  return { text: 'Matched', up: false }
 }
 
-/** Geo's one line on the receipt: the biggest weight jump, else a plain account of the session. */
+/** Geo's one line on the receipt: every lift that went up (weight or reps) and the volume gained, else a nudge for next time. */
 export function receiptLine(compares: ExerciseCompare[]): string {
-  const jumps = compares
-    .filter((c) => c.best && c.last)
-    .map((c) => ({ c, d: Math.round(((c.best!.kg ?? 0) - (c.last!.kg ?? 0)) * 100) / 100 }))
-    .sort((a, b) => b.d - a.d)
-  const up = jumps.filter((j) => j.d > 0)
-  if (up.length) return `${up[0].c.name} moved up ${formatKg(up[0].d)} kg on last time.${up.length > 1 ? ` ${up.length - 1} more ${up.length === 2 ? 'lift' : 'lifts'} went up too.` : ''}`
-  if (jumps.length) return 'Every lift held its weight from last time. Add a rep or 2.5 kg next time.'
-  return 'First time logging these lifts. Next time shows how they move.'
+  const compared = compares.filter((c) => c.best && c.last).map((c) => ({ c, d: deltaText(c) }))
+  if (!compared.length) return 'First time logging these lifts. Next time shows how they move.'
+  const gained = Math.round(compared.reduce((sum, { c }) => sum + c.volume - c.lastVolume, 0))
+  const volume = gained > 0 ? `Volume up ${gained.toLocaleString('en-AU')} kg on last time.` : ''
+  const up = compared.filter(({ d }) => d.up)
+  if (!up.length) {
+    if (volume) return volume
+    return compared.every(({ d }) => d.text === 'Matched') ? 'You matched last time on every lift. Add a rep or 2.5 kg next time.' : 'Add a rep or 2.5 kg on one lift next time to move it up.'
+  }
+  const named = up.slice(0, 2).map(({ c, d }) => `${c.name} ${d.text}`)
+  const list = up.length > 2 ? `${named.join(', ')} and ${up.length - 2} more` : named.join(' and ')
+  return `${up.length === compared.length ? 'Every lift went up' : 'You beat last time'}: ${list}.${volume ? ` ${volume}` : ''}`
 }

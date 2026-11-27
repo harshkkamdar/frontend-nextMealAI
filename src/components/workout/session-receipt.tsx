@@ -1,13 +1,14 @@
 'use client'
 
 import { motion, useReducedMotion } from 'framer-motion'
+import { Check } from 'lucide-react'
 import { CountUp } from '@/components/ui/fiqr/count-up'
 import { GeoLine } from '@/components/ui/fiqr/geo-line'
 import { PrimaryButton } from '@/components/ui/fiqr/primary-button'
 import { reducedFade, spring } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import type { WorkoutSession } from '@/types/workout-session.types'
-import { bestText, compareExercise, deltaText, formatHistoryDate, receiptLine, sessionVolumeKg, type ExerciseCompare } from './train-data'
+import { compareExercise, deltaText, formatHistoryDate, receiptLine, sessionVolumeKg, setTexts, type ExerciseCompare } from './train-data'
 
 const CARD = 'rounded-card tile'
 const fmt = (n: number) => Math.round(n).toLocaleString('en-AU')
@@ -55,14 +56,14 @@ function VolumeCompareChart({ compares, animate }: { compares: ExerciseCompare[]
 }
 
 /**
- * D2 Session receipt plus a graph: time, sets and volume in one receipt row, Geo's line, volume per exercise against
- * last time, then each exercise's best set and its change. All from the session itself (each set carries last
- * time's numbers), so it needs no extra request.
+ * D2 Session receipt plus a graph: a done check, time, sets and volume in one receipt row, Geo's line, volume per
+ * exercise against last time, then each exercise's sets and its change. All from the session itself (each set carries
+ * last time's numbers), so it needs no extra request.
  */
 export function SessionReceipt({ session, tz, title = 'Session done', animate, onDone }: { session: WorkoutSession; tz: string; title?: string; animate: boolean; onDone: () => void }) {
   const reduce = useReducedMotion()
   const compares = session.exercises.map(compareExercise)
-  const sets = compares.reduce((sum, c) => sum + c.setsDone, 0)
+  const sets = compares.reduce((sum, c) => sum + c.sets.length, 0)
   const volume = session.total_volume_kg ?? sessionVolumeKg(session.exercises)
   const when = session.completed_at ?? session.started_at
   const charted = compares.some((c) => c.volume > 0 || c.lastVolume > 0)
@@ -78,7 +79,19 @@ export function SessionReceipt({ session, tz, title = 'Session done', animate, o
   ]
   return (
     <div className="flex min-h-full flex-col">
-      <motion.h1 {...enter(0)} className="text-title text-ink">{title}</motion.h1>
+      <motion.div {...enter(0)} className="flex items-center gap-3">
+        {/* George: a tick for finishing, as the old app had. */}
+        <motion.span
+          aria-hidden="true"
+          initial={animate && !reduce ? { scale: 0.5, opacity: 0 } : false}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={reduce ? reducedFade : { ...spring.glide, delay: 0.2 }}
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-cream"
+        >
+          <Check className="size-6" strokeWidth={3} />
+        </motion.span>
+        <h1 className="text-title text-ink">{title}</h1>
+      </motion.div>
       <motion.p {...enter(0)} className="mt-1 break-words text-body-sm text-ink-65">{session.day_name}{when ? ` · ${formatHistoryDate(when, tz)}` : ''}</motion.p>
 
       <motion.section {...enter(1)} aria-label="Session totals" className={cn(CARD, 'mt-4 grid grid-cols-3 divide-x divide-ink-06')}>
@@ -106,12 +119,18 @@ export function SessionReceipt({ session, tz, title = 'Session done', animate, o
           {compares.map((c, index) => {
             const delta = deltaText(c)
             return (
-              <li key={`${c.name}-${index}`} className="flex min-h-row items-center gap-3 border-b border-ink-06 px-4 py-2.5 last:border-b-0">
-                <span className="min-w-0 flex-1">
-                  <span className="block break-words text-body font-semibold text-ink">{c.name}</span>
-                  <span className="block text-caption text-ink-65 tabular-nums">{bestText(c)}</span>
+              <li key={`${c.name}-${index}`} className="min-h-row border-b border-ink-06 px-4 py-2.5 last:border-b-0">
+                <span className="flex items-baseline gap-3">
+                  <span className="min-w-0 flex-1 break-words text-body font-semibold text-ink">{c.name}</span>
+                  <span className={cn('shrink-0 text-body-sm tabular-nums', delta.up ? 'font-bold text-ink' : 'font-semibold text-ink-65')}>{delta.text}</span>
                 </span>
-                <span className={cn('shrink-0 text-body-sm tabular-nums', delta.up ? 'font-bold text-ink' : 'font-semibold text-ink-65')}>{delta.text}</span>
+                {c.sets.length ? (
+                  <ol aria-label={`${c.name} sets`} className="mt-1.5 flex flex-wrap gap-1.5">
+                    {setTexts(c).map((text, set) => (
+                      <li key={set} className="rounded-full bg-ink-06 px-2.5 py-1 text-caption font-semibold text-ink tabular-nums">{text}</li>
+                    ))}
+                  </ol>
+                ) : <span className="block text-caption text-ink-65">Not done</span>}
               </li>
             )
           })}

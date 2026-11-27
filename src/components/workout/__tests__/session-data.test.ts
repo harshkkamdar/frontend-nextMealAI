@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestText, compareExercise, deltaText, formatKg, formatLast, nextOpenSet, receiptLine, stepReps, stepWeight, upNextText } from '../train-data'
+import { compareExercise, deltaText, formatKg, formatLast, nextOpenSet, receiptLine, setTexts, stepReps, stepWeight, upNextText } from '../train-data'
 import type { SessionExercise, SetData } from '@/types/workout-session.types'
 
 const s = (done: boolean, kg: number | null, reps: number, prev?: [number | null, number]): SetData => ({
@@ -14,7 +14,7 @@ describe('live session helpers', () => {
     const plank: SessionExercise = { ...ex('Plank', [{ ...s(true, null, 10, [null, 10]), actual_seconds: 45 }, s(false, null, 10, [null, 10])]), duration_seconds: 60 }
     expect(upNextText([plank], 0)).toBe('set 2 · 60 s')
     const c = compareExercise(plank)
-    expect(bestText(c)).toBe('Best 45 s · 1 set')
+    expect(setTexts(c)).toEqual(['45 s'])
     // An old plank's carried-forward "10 reps" isn't a last time for seconds.
     expect(deltaText(c).text).toBe('First time')
     expect(formatLast(plank.sets[0], true)).toBe('—')
@@ -62,21 +62,37 @@ describe('live session helpers', () => {
     expect(up.volume).toBe(75 * 8 + 72.5 * 8)
     expect(up.lastVolume).toBe(72.5 * 8 * 2 + 72.5 * 7)
     expect(deltaText(up)).toEqual({ text: '+2.5 kg', up: true })
-    expect(bestText(up)).toBe('Best 75 kg × 8 · 2 sets')
+    expect(setTexts(up)).toEqual(['75 kg × 8', '72.5 kg × 8'])
 
     expect(deltaText(compareExercise(ex('Row', [s(true, 50, 10, [50, 8])])))).toEqual({ text: '+2 reps', up: true })
-    expect(deltaText(compareExercise(ex('Row', [s(true, 50, 8, [50, 8])])))).toEqual({ text: 'Same as last', up: false })
+    expect(deltaText(compareExercise(ex('Row', [s(true, 50, 8, [50, 8])])))).toEqual({ text: 'Matched', up: false })
     expect(deltaText(compareExercise(ex('Row', [s(true, 47.5, 8, [50, 8])])))).toEqual({ text: '−2.5 kg', up: false })
     expect(deltaText(compareExercise(ex('New', [s(true, 20, 8)])))).toEqual({ text: 'First time', up: false })
     expect(deltaText(compareExercise(ex('Skip', [s(false, 20, 8, [20, 8])])))).toEqual({ text: 'Skipped', up: false })
   })
 
-  it('writes Geo’s receipt line from the biggest jump', () => {
+  // George, 24 Nov: same weights, more reps on later sets; the old best-set check called both "same as last".
+  const george = [
+    ex('Dumbbell Bench Press', [s(true, 47.5, 8, [47.5, 8]), s(true, 47.5, 8, [47.5, 7]), s(true, 47.5, 6, [47.5, 5])]),
+    ex('Incline Dumbbell Fly', [s(true, 25, 12, [25, 12]), s(true, 25, 10, [25, 10]), s(true, 25, 10, [25, 10])]),
+    ex('iso-lateral shoulder press', [s(true, 47.5, 8, [47.5, 8]), s(true, 47.5, 7, [47.5, 6]), s(true, 47.5, 6, [47.5, 6])]),
+    ex('Overhead Dumbbell Extension', [s(true, 30, 10, [30, 10]), s(true, 30, 10, [30, 10]), s(false, 30, 10, [30, 9])]),
+  ].map(compareExercise)
+
+  it('counts reps gained set for set at the same weight', () => {
+    expect(george.map((c) => deltaText(c).text)).toEqual(['+2 reps', 'Matched', '+1 rep', 'Matched'])
+    expect(deltaText(compareExercise(ex('Row', [s(true, 50, 8, [50, 8]), s(true, 50, 6, [50, 8])])))).toEqual({ text: '−2 reps', up: false })
+  })
+
+  it('writes Geo’s receipt line from every lift that went up', () => {
+    expect(receiptLine(george)).toBe('You beat last time: Dumbbell Bench Press +2 reps and iso-lateral shoulder press +1 rep.')
     const a = compareExercise(ex('Bench', [s(true, 75, 8, [72.5, 8])]))
     const b = compareExercise(ex('Squat', [s(true, 105, 5, [100, 5])]))
+    const c = compareExercise(ex('Row', [s(true, 50, 10, [50, 8])]))
     const same = compareExercise(ex('Row', [s(true, 50, 8, [50, 8])]))
-    expect(receiptLine([a, b, same])).toBe('Squat moved up 5 kg on last time. 1 more lift went up too.')
-    expect(receiptLine([same])).toMatch(/^Every lift held/)
+    expect(receiptLine([a, b, same])).toBe('You beat last time: Bench +2.5 kg and Squat +5 kg. Volume up 45 kg on last time.')
+    expect(receiptLine([a, b, c])).toBe('Every lift went up: Bench +2.5 kg, Squat +5 kg and 1 more. Volume up 145 kg on last time.')
+    expect(receiptLine([same])).toBe('You matched last time on every lift. Add a rep or 2.5 kg next time.')
     expect(receiptLine([compareExercise(ex('New', [s(true, 20, 8)]))])).toMatch(/^First time/)
   })
 })
