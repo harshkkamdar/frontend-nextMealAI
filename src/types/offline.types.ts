@@ -9,6 +9,7 @@ export type QueueKind =
 
 export interface QueueItem {
   id: string
+  ownerId?: string
   kind: QueueKind
   method: 'POST' | 'PATCH'
   path: string

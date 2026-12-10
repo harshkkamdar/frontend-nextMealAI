@@ -58,6 +58,23 @@ async function tryRefreshToken(): Promise<string | null> {
   return refreshPromise
 }
 
+async function toApiError(res: Response): Promise<ApiException> {
+  let errorData: { error?: unknown; code?: string; message?: unknown } = {}
+  try {
+    errorData = await res.json()
+  } catch {
+    // ignore parse errors
+  }
+  // The API sends { error: true, code, message }; never let a non-string reach a toast.
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
+  return new ApiException(
+    res.status,
+    text(errorData.error) ?? res.statusText,
+    errorData.code,
+    text(errorData.message) ?? (res.status >= 500 ? 'Something went wrong on our side. Try again in a moment.' : undefined)
+  )
+}
+
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const accessToken = useAuthStore.getState().accessToken
   const { idempotencyKey, ...requestOptions } = options
@@ -146,25 +163,13 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
           if (retryRes.status === 204) return undefined as T
           return retryRes.json() as Promise<T>
         }
+        if (retryRes.status !== 401) throw await toApiError(retryRes)
       }
       handleAuthFailure()
       throw new ApiException(401, 'Session expired', 'INVALID_TOKEN', 'Please log in again')
     }
 
-    let errorData: { error?: unknown; code?: string; message?: unknown } = {}
-    try {
-      errorData = await response.json()
-    } catch {
-      // ignore parse errors
-    }
-    // The API sends { error: true, code, message }; never let a non-string reach a toast.
-    const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
-    throw new ApiException(
-      response.status,
-      text(errorData.error) ?? response.statusText,
-      errorData.code,
-      text(errorData.message) ?? (response.status >= 500 ? 'Something went wrong on our side. Try again in a moment.' : undefined)
-    )
+    throw await toApiError(response)
   }
 
   // Handle 204 No Content

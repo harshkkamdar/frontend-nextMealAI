@@ -1,5 +1,6 @@
 import { apiFetch } from './client'
 import { offlineMutate } from '@/lib/offline/mutate'
+import { syncBus } from '@/lib/sync/sync-bus'
 import { useAuthStore } from '@/stores/auth.store'
 import type { OfflineResult } from '@/types/offline.types'
 import type { WorkoutSession, ExerciseHistory, StartSessionInput, SessionExercise } from '@/types/workout-session.types'
@@ -12,7 +13,7 @@ export async function startWorkoutSession(input: StartSessionInput): Promise<Wor
 export async function startWorkoutSessionWithStatus(
   input: StartSessionInput,
 ): Promise<OfflineResult<WorkoutSession>> {
-  return offlineMutate('workout_start', 'POST', '/v1/workout-sessions', input, (item) => {
+  const result = await offlineMutate<WorkoutSession>('workout_start', 'POST', '/v1/workout-sessions', input, (item) => {
     const now = new Date().toISOString()
     return {
       id: `pending-${item.id}`,
@@ -38,6 +39,8 @@ export async function startWorkoutSessionWithStatus(
       created_at: now,
     }
   })
+  if (!result.queued) syncBus.emit('workout:session-updated')
+  return result
 }
 
 export async function getWorkoutSession(id: string): Promise<WorkoutSession> {
@@ -75,17 +78,21 @@ export async function completeWorkoutSessionWithStatus(
   id: string,
   current: WorkoutSession,
 ): Promise<OfflineResult<WorkoutSession>> {
-  return offlineMutate(
+  const result = await offlineMutate<WorkoutSession>(
     'workout_complete',
     'POST',
     `/v1/workout-sessions/${id}/complete`,
     undefined,
     () => ({ ...current, id, status: 'completed', completed_at: new Date().toISOString() }),
   )
+  if (!result.queued) syncBus.emit('workout:session-updated')
+  return result
 }
 
 export async function abandonWorkoutSession(id: string): Promise<WorkoutSession> {
-  return apiFetch<WorkoutSession>(`/v1/workout-sessions/${id}/abandon`, { method: 'POST' })
+  const session = await apiFetch<WorkoutSession>(`/v1/workout-sessions/${id}/abandon`, { method: 'POST' })
+  syncBus.emit('workout:session-updated')
+  return session
 }
 
 export async function getExerciseHistory(exercise: string, limit = 4): Promise<ExerciseHistory[]> {

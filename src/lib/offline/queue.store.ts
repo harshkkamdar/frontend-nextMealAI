@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
 import { createPlatformStorage } from '@/lib/platform/storage'
+import { useAuthStore } from '@/stores/auth.store'
 import type { QueueItem } from '@/types/offline.types'
 
 type NewQueueItem = Omit<QueueItem, 'id' | 'createdAt' | 'attempts'>
@@ -53,6 +54,7 @@ export const pendingCount = (state: OfflineQueueState): number => state.items.le
 export function enqueueWithId(input: NewQueueItem, id: string): QueueItem {
   const item: QueueItem = {
     ...input,
+    ownerId: useAuthStore.getState().user?.id,
     id,
     createdAt: new Date().toISOString(),
     attempts: 0,

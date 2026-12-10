@@ -18,6 +18,7 @@ vi.mock('@/lib/api/workout-sessions.api', () => ({
 vi.mock('@/components/ui/fiqr/count-up', () => ({ CountUp: ({ value }: { value: number }) => <span>{String(value)}</span> }))
 
 import WorkoutFollowPage from '../page'
+import { toast } from 'sonner'
 
 // Mirrors workout-sessions.controller.ts getSession (a workout_sessions row, select *): an old finished session whose
 // sets hold a rep range in actual_reps, so completeSession's volume came out NaN and was stored as null.
@@ -111,6 +112,21 @@ describe('A workout under way', () => {
     await waitFor(() => expect(mocks.completeWorkoutSession).toHaveBeenCalled())
     expect(mocks.updateWorkoutSession).toHaveBeenCalledWith('s-old', { exercises: [expect.objectContaining({ sets: [expect.objectContaining({ completed: true, actual_weight_kg: 50, actual_reps: 10 })] })] })
     expect(mocks.updateWorkoutSession.mock.invocationCallOrder[0]).toBeLessThan(mocks.completeWorkoutSession.mock.invocationCallOrder[0])
+  })
+
+  it('keeps the workout open and does not complete when its last save fails', async () => {
+    mocks.getWorkoutSession.mockResolvedValue(liveSession([{ name: 'Lat Pulldown', planned_sets: 1, sets: [set(1)] }]))
+    mocks.updateWorkoutSession.mockRejectedValue(new Error('Save failed'))
+    render(<WorkoutFollowPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Complete set 1' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Finish workout' })[0])
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to complete workout'))
+    expect(mocks.updateWorkoutSession).toHaveBeenCalled()
+    expect(mocks.completeWorkoutSession).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toBeEnabled()
+    expect(screen.getByRole('heading', { name: 'Lat Pulldown' })).toBeInTheDocument()
+    expect(screen.queryByText('Session done')).not.toBeInTheDocument()
   })
 
   it('+ Add set starts from the weight of the last set, done or typed', async () => {

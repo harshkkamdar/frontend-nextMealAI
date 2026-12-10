@@ -23,6 +23,9 @@ vi.mock('@/lib/api/client', () => ({
 import { apiFetch } from '@/lib/api/client'
 import { createLogs, createLog, deleteLog, getLogs, updateLog } from '@/lib/api/logs.api'
 import { syncBus } from '@/lib/sync/sync-bus'
+import { useOfflineQueue } from '@/lib/offline/queue.store'
+import * as network from '@/lib/platform/network'
+import * as timezone from '@/lib/timezone'
 import { backendGetLogs, logRow, shiftDay } from '@/test/backend-logs'
 import type { CreateLogInput } from '@/types/logs.types'
 
@@ -117,9 +120,45 @@ describe('FE-RCA F3 — createLog singleton remains unchanged', () => {
     await createLog(foodLogInput('Oats'))
     expect(mockedApiFetch).toHaveBeenCalledWith('/v1/logs', {
       method: 'POST',
-      body: foodLogInput('Oats'),
+      body: { ...foodLogInput('Oats'), local_date: timezone.todayLocalISO(timezone.detectIanaTimezone()) },
       idempotencyKey: expect.any(String),
     })
+  })
+
+  it('queues the local creation day offline when local_date is omitted', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-17T23:30:00.000Z'))
+    const timezoneSpy = vi.spyOn(timezone, 'detectIanaTimezone').mockReturnValue('Asia/Kolkata')
+    const onlineSpy = vi.spyOn(network, 'isOnline').mockResolvedValue(false)
+    useOfflineQueue.setState({ items: [], dead: [] })
+    try {
+      const date = timezone.todayLocalISO(timezone.detectIanaTimezone())
+      const log = await createLog(foodLogInput('Oats'))
+      expect(date).toBe('2026-11-18')
+      expect(useOfflineQueue.getState().items).toHaveLength(1)
+      expect(useOfflineQueue.getState().items[0].body).toEqual({ ...foodLogInput('Oats'), local_date: date })
+      expect(log.local_date).toBe(date)
+      expect(mockedApiFetch).not.toHaveBeenCalled()
+    } finally {
+      timezoneSpy.mockRestore()
+      onlineSpy.mockRestore()
+      vi.useRealTimers()
+      useOfflineQueue.setState({ items: [], dead: [] })
+    }
+  })
+
+  it('preserves an explicitly selected local_date in the queued body and optimistic log', async () => {
+    const onlineSpy = vi.spyOn(network, 'isOnline').mockResolvedValue(false)
+    useOfflineQueue.setState({ items: [], dead: [] })
+    try {
+      const input = { ...foodLogInput('Oats'), local_date: '2026-11-10' }
+      const log = await createLog(input)
+      expect(useOfflineQueue.getState().items[0].body).toEqual(input)
+      expect(log.local_date).toBe(input.local_date)
+    } finally {
+      onlineSpy.mockRestore()
+      useOfflineQueue.setState({ items: [], dead: [] })
+    }
   })
 })
 

@@ -123,6 +123,7 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
   const [swapPick, setSwapPick] = useState<ExerciseSearchResult | null>(null)
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const savingRef = useRef<Promise<unknown>>(Promise.resolve())
+  const saveFailedRef = useRef(false)
   const reduce = useReducedMotion()
 
   const exercises = session?.exercises ?? []
@@ -169,11 +170,6 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
     setRemoveConfirm(false)
   }, [currentIndex])
 
-  useEffect(() => () => {
-    if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current)
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-  }, [])
-
   useEffect(() => {
     if (!session || session.status !== 'in_progress') return
     const interval = setInterval(() => setElapsedSeconds((seconds) => seconds + 1), 1000)
@@ -206,23 +202,39 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [session?.started_at, session?.status])
 
-  const saveExercises = useCallback((nextExercises: SessionExercise[]) => {
+  /** Saves the latest exercises after any save already running, so writes land in order; keeps the failure for Finish to see. */
+  const sendSave = useCallback(() => {
+    const run = savingRef.current.catch(() => undefined).then(() => updateWorkoutSession(sessionId, { exercises: sessionRef.current!.exercises }))
+    savingRef.current = run
+    run.then(() => { saveFailedRef.current = false }, () => { saveFailedRef.current = true })
+    return run
+  }, [sessionId])
+
+  const saveExercises = useCallback(() => {
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
     saveTimeoutRef.current = setTimeout(() => {
       saveTimeoutRef.current = null
-      savingRef.current = updateWorkoutSession(sessionId, { exercises: nextExercises }).catch(() => {})
+      void sendSave()
     }, 500)
-  }, [sessionId])
+  }, [sendSave])
 
   /** Sends a save still waiting out its 500 ms now, and resolves once the last save is done. */
   const flushSave = () => {
-    if (saveTimeoutRef.current && sessionRef.current) {
-      clearTimeout(saveTimeoutRef.current)
+    // A save that failed earlier is sent again, so Finish works once the connection is back.
+    if ((saveTimeoutRef.current || saveFailedRef.current) && sessionRef.current) {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
       saveTimeoutRef.current = null
-      savingRef.current = updateWorkoutSession(sessionId, { exercises: sessionRef.current.exercises }).catch(() => {})
+      sendSave()
     }
     return savingRef.current
   }
+  const flushRef = useRef(flushSave)
+  useLayoutEffect(() => { flushRef.current = flushSave })
+
+  useEffect(() => () => {
+    if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current)
+    if (saveTimeoutRef.current) void flushRef.current()?.catch(() => {})
+  }, [])
 
   /** Writes new exercises through a ref, so a held stepper's repeats each build on the last one. */
   const commit = useCallback((nextExercises: SessionExercise[]) => {
@@ -231,7 +243,7 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
     const next = { ...base, exercises: nextExercises }
     sessionRef.current = next
     setSession(next)
-    saveExercises(nextExercises)
+    saveExercises()
   }, [saveExercises])
 
   const indexRef = useRef(0)
@@ -346,7 +358,15 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
     setShowExitSheet(true)
   }
 
-  const handleSaveAndExit = () => router.push('/train')
+  const handleSaveAndExit = async () => {
+    try {
+      await flushSave()
+    } catch {
+      toast.error("Couldn't save your last change. Check your connection and try again.")
+      return
+    }
+    router.push('/train')
+  }
 
   const handleDiscard = async () => {
     try {

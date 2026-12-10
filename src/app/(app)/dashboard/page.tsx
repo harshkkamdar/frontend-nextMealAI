@@ -122,7 +122,7 @@ export default function DashboardPage() {
     return () => window.removeEventListener('workout:plan-deactivated', refresh)
   }, [refresh])
   const { recheck } = health
-  useSyncRefetch(['plans:*', 'logs:*'], useCallback(() => { refresh(); recheck() }, [refresh, recheck]))
+  useSyncRefetch(['plans:*', 'logs:*', 'workout:session-updated'], useCallback(() => { refresh(); recheck() }, [refresh, recheck]))
   useSetGeoScreen('dashboard', { loading: loading && !data })
 
   const summary = data?.summary ?? null

@@ -1,6 +1,7 @@
 import { apiFetch } from './client'
 import { offlineMutate } from '@/lib/offline/mutate'
 import { syncBus } from '@/lib/sync/sync-bus'
+import { detectIanaTimezone, todayLocalISO } from '@/lib/timezone'
 import type { Log, LogsSummary, CreateLogInput } from '@/types/logs.types'
 import type { OfflineResult } from '@/types/offline.types'
 
@@ -43,19 +44,20 @@ export async function createLog(data: CreateLogInput): Promise<Log> {
 }
 
 async function createLogQuiet(data: CreateLogInput): Promise<OfflineResult<Log>> {
+  const body = { ...data, local_date: data.local_date ?? todayLocalISO(detectIanaTimezone()) }
   return offlineMutate(
     data.type === 'food' ? 'food_log' : 'log',
     'POST',
     '/v1/logs',
-    data,
+    body,
     (item) => {
       const now = new Date().toISOString()
       return {
-        ...data,
+        ...body,
         id: `pending-${item.id}`,
         pending: true,
         created_at: now,
-        local_date: data.local_date ?? now.slice(0, 10),
+        local_date: body.local_date,
       } as unknown as Log
     },
   )

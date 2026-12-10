@@ -41,7 +41,6 @@ vi.mock('@/components/shared/confirm-dialog', () => ({ ConfirmDialog: () => null
 vi.mock('@/components/ui/fiqr/primary-button', () => ({ PrimaryButton: ({ children }: { children: React.ReactNode }) => <button type="button">{children}</button> }))
 vi.mock('@/components/ui/fiqr/round-button', () => ({ RoundButton: ({ children }: { children: React.ReactNode }) => <button type="button">{children}</button> }))
 vi.mock('@/lib/api/logs.api', () => ({ createLog: vi.fn(), createLogWithStatus: vi.fn(), deleteLog: vi.fn(), getLogs: vi.fn(), updateLog: vi.fn() }))
-vi.mock('@/lib/api/meals.api', () => ({ copyMeal: vi.fn() }))
 vi.mock('@/lib/api/favourites.api', () => ({ createFavourite: vi.fn() }))
 vi.mock('@/lib/api/plans.api', () => ({ getPlans: vi.fn() }))
 vi.mock('@/lib/api/profile.api', () => ({ getProfile: vi.fn() }))

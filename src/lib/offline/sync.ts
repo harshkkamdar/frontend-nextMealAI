@@ -1,5 +1,7 @@
 import { apiFetch, OfflineError } from '@/lib/api/client'
 import { syncBus, type SyncTopic } from '@/lib/sync/sync-bus'
+import { useAuthStore } from '@/stores/auth.store'
+import { ApiException } from '@/types/api.types'
 import type { QueueItem, QueueKind } from '@/types/offline.types'
 import { moveToDead, useOfflineQueue } from './queue.store'
 
@@ -27,8 +29,11 @@ async function drain(): Promise<{ sent: number; failed: number }> {
   let sent = 0
   let failed = 0
 
-  while (useOfflineQueue.getState().items.length > 0) {
-    const item = useOfflineQueue.getState().items[0]
+  const items = useOfflineQueue.getState().items.filter((item) => (
+    item.ownerId === undefined || item.ownerId === useAuthStore.getState().user?.id
+  ))
+  for (const item of items) {
+    if (item.ownerId !== undefined && item.ownerId !== useAuthStore.getState().user?.id) continue
 
     try {
       await send(item)
@@ -40,6 +45,7 @@ async function drain(): Promise<{ sent: number; failed: number }> {
 
       failed += 1
       useOfflineQueue.getState().bump(item.id, errorMessage(error))
+      if (error instanceof ApiException && (error.statusCode >= 500 || error.statusCode === 429)) break
       const bumped = useOfflineQueue.getState().items.find((candidate) => candidate.id === item.id)
       if (bumped && bumped.attempts >= 5) {
         moveToDead(item.id)

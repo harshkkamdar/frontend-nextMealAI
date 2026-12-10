@@ -108,6 +108,7 @@ export function GeoCompanionSheet() {
 
   const online = useOnline()
   const [sessionId, setSessionId] = useState<string | null>(null)
+  const sessionIdRef = useRef<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isTyping, setIsTyping] = useState(false)
   const [initializing, setInitializing] = useState(false)
@@ -138,6 +139,7 @@ export function GeoCompanionSheet() {
       setMessages([])
       setFreshFrom(0)
       setSessionId(null)
+      sessionIdRef.current = null
       messageCountRef.current = 0
 
       try {
@@ -150,6 +152,7 @@ export function GeoCompanionSheet() {
               const { messages: priorMessages } = await getChatSession(stored.session_id)
               if (Array.isArray(priorMessages) && priorMessages.length > 0) {
                 setSessionId(stored.session_id)
+                sessionIdRef.current = stored.session_id
                 setMessages(priorMessages)
                 setFreshFrom(priorMessages.length)
                 messageCountRef.current = priorMessages.length
@@ -167,6 +170,7 @@ export function GeoCompanionSheet() {
         const { screen, context } = getScreenContext()
         const res = await startCompanionSession(screen, context)
         setSessionId(res.session_id)
+        sessionIdRef.current = res.session_id
         writeStoredCompanionSession(res.session_id)
       } catch (error) {
         // At the daily coaching limit the backend says when it resets; that isn't the connection.
@@ -233,9 +237,11 @@ export function GeoCompanionSheet() {
     messageCountRef.current += 1
     setIsTyping(true)
 
+    const sentFor = sessionIdRef.current
     try {
       const image_paths = attachments?.map((a) => a.storage_path)
       const res = await sendMessage({ message, session_id: sessionId, image_paths })
+      if (sessionIdRef.current !== sentFor) return
       const geoMsg: ChatMessage = {
         id: res.response.id ?? `geo-${Date.now()}`,
         role: res.response.role,
@@ -258,6 +264,7 @@ export function GeoCompanionSheet() {
       // means failed tools no longer trigger a phantom refetch.
       handleGeoToolResults(res)
     } catch (error) {
+      if (sessionIdRef.current !== sentFor) return
       // The daily coaching limit and the rate limit (429) would fail again on Retry: say the backend's reason instead.
       const note = error instanceof ApiException && error.statusCode === 429 ? error.message : null
       if (note) setFailedNotes((notes) => ({ ...notes, [userMsg.id as string]: note }))

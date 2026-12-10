@@ -11,11 +11,21 @@ import { AuthGate } from '@/components/auth/auth-gate'
 import { GeoScreenContextProvider } from '@/contexts/geo-screen-context'
 import { getProfile, updateProfile } from '@/lib/api/profile.api'
 import { NotificationsPrompt } from '@/components/native/notifications-prompt'
+import { drainQueue, startSyncListeners } from '@/lib/offline/sync'
 import { initNativeShell } from '@/lib/platform/app'
 import { syncHealth } from '@/lib/platform/health'
 import { registerPush, unregisterPush } from '@/lib/platform/notifications'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUIStore } from '@/stores/ui.store'
+
+function AppSyncListeners() {
+  useEffect(() => {
+    const stop = startSyncListeners()
+    void drainQueue()
+    return stop
+  }, [])
+  return null
+}
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
@@ -77,6 +87,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthGate mode="app">
+      <AppSyncListeners />
       <GeoScreenContextProvider>
         {/* Each page layer carries its own tab bar clearance (route-frame.tsx), so a page kept under another keeps its height. */}
         <div className="min-h-screen overflow-x-clip">

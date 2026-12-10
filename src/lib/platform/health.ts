@@ -1,10 +1,11 @@
 import { postHealthSync, type HealthDay, type HealthWorkout } from '@/lib/api/health.api'
 import { syncBus } from '@/lib/sync/sync-bus'
 import { detectIanaTimezone, todayLocalISO } from '@/lib/timezone'
+import { useAuthStore } from '@/stores/auth.store'
 import { isNative, platform } from './index'
 import { kvGet, kvRemove, kvSet } from './storage'
 
-const CONNECTED_KEY = 'fiqr:health-connected'
+const connectedKey = () => `fiqr:health-connected:${useAuthStore.getState().user?.id ?? 'anonymous'}`
 const LAST_SYNC_KEY = 'fiqr:health-last-sync'
 
 export function healthLabel(): 'Apple Health' | 'Health Connect' | null {
@@ -25,7 +26,7 @@ export async function isHealthAvailable(): Promise<boolean> {
 }
 
 export async function isHealthConnected(): Promise<boolean> {
-  return (await kvGet(CONNECTED_KEY)) === '1'
+  return (await kvGet(connectedKey())) === '1'
 }
 
 export async function connectHealth(): Promise<boolean> {
@@ -45,7 +46,7 @@ export async function connectHealth(): Promise<boolean> {
     })
     const connected = platform() === 'ios' || (platform() === 'android' && result.permissions.READ_STEPS === true)
     if (!connected) return false
-    await kvSet(CONNECTED_KEY, '1')
+    await kvSet(connectedKey(), '1')
     await syncHealth(30)
     return true
   } catch {
@@ -54,7 +55,7 @@ export async function connectHealth(): Promise<boolean> {
 }
 
 export async function disconnectHealth(): Promise<void> {
-  await Promise.all([kvRemove(CONNECTED_KEY), kvRemove(LAST_SYNC_KEY)])
+  await Promise.all([kvRemove(connectedKey()), kvRemove(LAST_SYNC_KEY)])
   if (!isNative() || platform() !== 'android') return
   try {
     const { Health } = await import('@flomentumsolutions/capacitor-health-extended')

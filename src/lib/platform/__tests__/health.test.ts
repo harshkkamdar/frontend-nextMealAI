@@ -18,7 +18,7 @@ vi.mock('@/lib/platform', () => ({
 }))
 
 vi.mock('@/lib/platform/storage', () => ({
-  kvGet: vi.fn(async (key: string) => key === 'fiqr:health-connected' && mocks.connected ? '1' : null),
+  kvGet: vi.fn(async (key: string) => key.startsWith('fiqr:health-connected') && mocks.connected ? '1' : null),
   kvSet: mocks.kvSet,
   kvRemove: vi.fn(),
 }))

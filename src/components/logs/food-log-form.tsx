@@ -57,6 +57,7 @@ export function FoodLogForm() {
   const [searchFailed, setSearchFailed] = useState(false)
   const [searchedQuery, setSearchedQuery] = useState('')
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const searchSeq = useRef(0)
   useEffect(() => () => { if (debounceRef.current) clearTimeout(debounceRef.current) }, [])
 
   const [personalFoods, setPersonalFoods] = useState<UserFood[]>([])
@@ -96,16 +97,22 @@ export function FoodLogForm() {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     if (q.trim().length < 2) { setResults([]); setSearchFailed(false); return }
     debounceRef.current = setTimeout(async () => {
+      const seq = ++searchSeq.current
       setSearching(true)
       setSearchFailed(false)
       try {
-        setResults(await searchFoods(q.trim()))
+        const foods = await searchFoods(q.trim())
+        if (seq === searchSeq.current) setResults(foods)
       } catch {
-        setResults([])
-        setSearchFailed(true)
+        if (seq === searchSeq.current) {
+          setResults([])
+          setSearchFailed(true)
+        }
       } finally {
-        setSearchedQuery(q.trim())
-        setSearching(false)
+        if (seq === searchSeq.current) {
+          setSearchedQuery(q.trim())
+          setSearching(false)
+        }
       }
     }, 300)
   }, [])

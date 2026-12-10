@@ -1,6 +1,7 @@
 import { apiFetch } from './client'
 import { offlineMutate } from '@/lib/offline/mutate'
 import { syncBus } from '@/lib/sync/sync-bus'
+import { detectIanaTimezone, todayLocalISO } from '@/lib/timezone'
 import type { DietWarning } from '@/types/logs.types'
 import type { OfflineResult } from '@/types/offline.types'
 
@@ -54,7 +55,7 @@ export async function logFavouriteWithStatus(
   id: string,
   body?: { target_date?: string; target_meal_type?: string },
 ): Promise<OfflineResult<LogFavouriteResult>> {
-  const payload = body ?? {}
+  const payload = { ...body, target_date: body?.target_date ?? todayLocalISO(detectIanaTimezone()) }
   const result = await offlineMutate(
     'favourite_log',
     'POST',
@@ -65,7 +66,7 @@ export async function logFavouriteWithStatus(
       favourite: id,
       logged: 0,
       total: 0,
-      target_date: payload.target_date ?? new Date().toISOString().slice(0, 10),
+      target_date: payload.target_date,
     }),
   )
   // Home and Food refetch; a queued log tells them itself when the queue sends it.
