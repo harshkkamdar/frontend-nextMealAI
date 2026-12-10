@@ -86,6 +86,17 @@ type Fix = [flagged: string, fix: string, proof: string]
 
 /** What George flagged on the new design, newest round first: the fix and how it was checked. Round 7 is our own. */
 const ROUNDS: [round: string, fixes: Fix[]][] = [
+  ['Round 10: found in our own audit', [
+    ['"2 slices for lunch and 2 slices as a snack" was refused as a duplicate', 'Geo now checks the meal and the amount as well as the food, so a second serving or the same food in another meal is logged, while a true repeat is still caught.', 'On the live app, "Add 2 slices of sourdough for lunch and 2 slices as a snack" logs both, one under each meal.'],
+    ['Editing calorie targets in Settings didn\'t reach Home or the diary', 'The new target now updates your nutrition plan, which Home and the diary read.', 'On the live server, saving a target of 1,850 kcal moved the nutrition plan from 1,900 to 1,850.'],
+    ['Finishing a workout after changing the plan mid-session didn\'t move you to the next day', 'A plan change during a workout now keeps the workout linked to the updated plan, so Finish moves you on.', 'An automated test with two plan changes during one workout.'],
+    ['Workout sets could be lost on a bad connection', 'Sets save in order, Finish waits until your last set has saved and tries again when you tap Finish again, and leaving the workout saves your last change first.', 'Automated tests, including a save that fails just before Finish.'],
+    ['"Make it 2 servings" left the grams unchanged', 'Changing servings now updates the grams too, so the diary shows the right amount.', 'An automated test: 1 serving of 50 g becomes 2 servings of 100 g with double the macros.'],
+    ['Geo sometimes said "I\'m logging that" without logging', 'Geo now checks any claim that it is logging or changing something against what actually saved, then does it or says nothing changed.', 'An automated test with the exact reply.'],
+    ['A maintenance goal got a weight-loss suggestion at check-in', 'Check-in now reads maintenance, general health and performance goals as maintenance.', 'An automated test.'],
+    ['A slow moment could sign you out', 'After a quiet sign-in refresh, a busy server now shows its real message instead of "Session expired" and signing you out.', 'An automated test with a refresh followed by a busy server.'],
+    ['Security and privacy', 'We audited the app and closed gaps that could have let one account reach another account\'s photos or plans, or sign up with an admin address. We found no sign they were ever used.', 'Automated tests for each, and a check of every stored photo and workout.'],
+  ]],
   ['Round 9', [
     ['Geo can\'t read my photos', 'The AI model Geo ran on was retired by our provider around 1 December, and Geo quietly switched to a backup model that can\'t see images, so your photos never reached it. Geo now runs on GPT-6 Luna, and its backup reads images too, so a retired model can\'t take photos away again.', 'On the live app, a nutrition label sent as a screenshot reads 385 kcal and 11 g protein per 100 g.'],
     ['Web search doesn\'t work, and Geo tells me to check the wrapper', 'Web search was tied to the retired model, so every search failed and Geo fell back to guessing. It works again, and Geo reads a page from a link you send.', 'On the live app, Geo found the Hungry Jack\'s Spicy Grilled Chicken at 332 kcal and 22.4 g protein, the same as their website, and read the same numbers from the link you sent.'],
