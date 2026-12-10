@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type SVGProps } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { Camera, ChevronDown, Plus, ScrollText } from 'lucide-react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { Camera, Check, ChevronDown, Plus, ScrollText } from 'lucide-react'
 import { toast } from 'sonner'
 import { PushedHeader } from '@/components/layout/screen-header'
 import { OfflineBand } from '@/components/shared/offline-band'
@@ -12,6 +12,7 @@ import { createLogs } from '@/lib/api/logs.api'
 import { getPersonalFoods, searchFoods } from '@/lib/api/foods.api'
 import { buildFoodLogItems } from '@/lib/food-log'
 import { formatMacroKcal } from '@/lib/macros'
+import { reducedFade, spring } from '@/lib/motion'
 import { isNative } from '@/lib/platform'
 import { haptic } from '@/lib/platform/app'
 import { pickPhoto } from '@/lib/platform/camera'
@@ -77,6 +78,10 @@ export function FoodLogForm() {
   const [picked, setPicked] = useState<FoodSearchResult | null>(null)
   const [createForm, setCreateForm] = useState({ open: false, name: '', seq: 0 })
   const [plate, setPlate] = useState<PlateItem[]>([])
+  const [lastAdded, setLastAdded] = useState('')
+  const plateKeyOf = (food: FoodSearchResult) => (food.source === 'personal' && food.id ? food.id : food.name)
+  const onPlate = new Set(plate.map((item) => item.user_food_id ?? item.name))
+  const isAdded = (food: FoodSearchResult) => onPlate.has(plateKeyOf(food))
   const [plateOpen, setPlateOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failedNote, setFailedNote] = useState<string | null>(null)
@@ -131,6 +136,7 @@ export function FoodLogForm() {
   const quickAdd = (food: FoodSearchResult) => {
     void haptic('selection')
     addToPlate(plateItemFor(food, 1, food.serving_size_g || 100))
+    setLastAdded(food.name)
   }
 
   const savePlate = async (items: PlateItem[]) => {
@@ -237,6 +243,7 @@ export function FoodLogForm() {
 
   return (
     <div className="mx-auto w-full max-w-md px-gutter pb-[calc(96px+var(--safe-bottom))]">
+      <p role="status" className="sr-only">{lastAdded ? `Added ${lastAdded} to your plate` : ''}</p>
       {header}
       <div className="-mx-gutter [&:not(:empty)]:mb-2"><OfflineBand queuesSaves /></div>
       {mealMenu}
@@ -264,10 +271,10 @@ export function FoodLogForm() {
         {!online ? (
           <>
             <p role="status" className="px-1 text-body-sm leading-[1.4] text-ink">Search needs a connection. Your saved foods work offline, and logs send when you are back.</p>
-            <FoodList title="Your foods" foods={personalFoods.map(asResult)} onPick={setPicked} onAdd={quickAdd} personal className="mt-5" />
+            <FoodList title="Your foods" foods={personalFoods.map(asResult)} onPick={setPicked} onAdd={quickAdd} isAdded={isAdded} personal className="mt-5" />
           </>
         ) : !showResults ? (
-          <FoodList title="Recent and favourites" foods={usual.map(asResult)} onPick={setPicked} onAdd={quickAdd} personal />
+          <FoodList title="Recent and favourites" foods={usual.map(asResult)} onPick={setPicked} onAdd={quickAdd} isAdded={isAdded} personal />
         ) : searching ? (
           <RowsSkeleton rows={5} label="Searching" />
         ) : searchFailed ? (
@@ -276,17 +283,17 @@ export function FoodLogForm() {
               <p className="text-body-sm leading-[1.4] text-ink">I can&apos;t reach search right now. Your own foods still work.</p>
               <button type="button" onClick={() => handleSearch(query)} className="-ml-1 mt-1 min-h-11 px-1 text-body-sm font-semibold text-ink underline decoration-ink-35 underline-offset-4">Try again</button>
             </div>
-            <FoodList title="Your foods" foods={personalFoods.map(asResult)} onPick={setPicked} onAdd={quickAdd} personal className="mt-5" />
+            <FoodList title="Your foods" foods={personalFoods.map(asResult)} onPick={setPicked} onAdd={quickAdd} isAdded={isAdded} personal className="mt-5" />
           </>
         ) : noMatch ? (
           <>
             <p role="status" className="px-1 text-body-sm leading-[1.4] text-ink">Nothing matches &ldquo;{trimmed}&rdquo;. Try a shorter name, or snap a photo.</p>
             {createButton}
-            <FoodList title="Recent" foods={usual.slice(0, 4).map(asResult)} onPick={setPicked} onAdd={quickAdd} personal className="mt-5" />
+            <FoodList title="Recent" foods={usual.slice(0, 4).map(asResult)} onPick={setPicked} onAdd={quickAdd} isAdded={isAdded} personal className="mt-5" />
           </>
         ) : (
           <>
-            <FoodList foods={results} onPick={setPicked} onAdd={quickAdd} label="Search results" />
+            <FoodList foods={results} onPick={setPicked} onAdd={quickAdd} isAdded={isAdded} label="Search results" />
             {/* Loose matches ("Lamb testes" for "veg pulao") must not hide making the food you meant. */}
             {createButton}
           </>
@@ -334,11 +341,12 @@ export function FoodLogForm() {
   )
 }
 
-function FoodList({ title, foods, onPick, onAdd, personal, label, className }: {
+function FoodList({ title, foods, onPick, onAdd, isAdded, personal, label, className }: {
   title?: string
   foods: FoodSearchResult[]
   onPick: (food: FoodSearchResult) => void
   onAdd: (food: FoodSearchResult) => void
+  isAdded: (food: FoodSearchResult) => boolean
   personal?: boolean
   label?: string
   className?: string
@@ -354,7 +362,7 @@ function FoodList({ title, foods, onPick, onAdd, personal, label, className }: {
       {title ? <SectionTitle>{title}</SectionTitle> : null}
       <RiseList className={LIST}>
         {foods.map((food, index) => (
-          <FoodRow key={food.id ?? `db-${food.usda_fdc_id ?? index}`} food={food} onPick={onPick} onAdd={onAdd} personal={personal} />
+          <FoodRow key={food.id ?? `db-${food.usda_fdc_id ?? index}`} food={food} onPick={onPick} onAdd={onAdd} added={isAdded(food)} personal={personal} />
         ))}
       </RiseList>
     </motion.section>
@@ -362,7 +370,8 @@ function FoodList({ title, foods, onPick, onAdd, personal, label, className }: {
 }
 
 /** Tap the row for the item sheet; + puts one serving straight on the plate (D2). */
-function FoodRow({ food, onPick, onAdd, personal }: { food: FoodSearchResult; onPick: (food: FoodSearchResult) => void; onAdd: (food: FoodSearchResult) => void; personal?: boolean }) {
+function FoodRow({ food, onPick, onAdd, personal, added }: { food: FoodSearchResult; onPick: (food: FoodSearchResult) => void; onAdd: (food: FoodSearchResult) => void; personal?: boolean; added?: boolean }) {
+  const reduce = useReducedMotion()
   const tag = SOURCE_LABELS[String(food.source)]
   return (
     <div className="flex min-h-row items-center">
@@ -380,8 +389,12 @@ function FoodRow({ food, onPick, onAdd, personal }: { food: FoodSearchResult; on
         </span>
         {tag ? <span className={`shrink-0 text-label ${tag === 'Yours' ? 'text-ink' : 'text-ink-65'}`}>{tag}</span> : null}
       </button>
-      <button type="button" onClick={() => onAdd(food)} aria-label={`Add ${food.name} to your plate`} className="grid size-11 shrink-0 place-items-center rounded-full text-ink transition-transform active:scale-[.9]">
-        <Plus aria-hidden="true" strokeWidth={1.75} className="size-5" />
+      <button type="button" onClick={() => onAdd(food)} aria-label={added ? `Added ${food.name}. Add another serving` : `Add ${food.name} to your plate`} className="grid size-11 shrink-0 place-items-center rounded-full text-ink transition-transform active:scale-[.9]">
+        {added ? (
+          <motion.span key="added" initial={reduce ? { opacity: 0 } : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={reduce ? reducedFade : spring.glide} className="grid size-8 place-items-center rounded-full bg-accent text-cream">
+            <Check aria-hidden="true" strokeWidth={3} className="size-4" />
+          </motion.span>
+        ) : <Plus aria-hidden="true" strokeWidth={1.75} className="size-5" />}
       </button>
     </div>
   )

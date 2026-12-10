@@ -79,18 +79,23 @@ export function mealOf(payload: FoodPayload): 'Breakfast' | 'Lunch' | 'Dinner' |
   return t === 'breakfast' ? 'Breakfast' : t === 'lunch' ? 'Lunch' : t === 'dinner' ? 'Dinner' : 'Snack'
 }
 
-/** "1 bowl", "2 slices", "150g", "5 items, from your photo". */
+const UNIT_LABEL = /^(?:g|grams?|ml|mls|millilit(?:re|er)s?|l|litres?|liters?|servings?)$/i
+const LIQUID_LABEL = /^(?:ml|mls|millilit(?:re|er)s?|l|litres?|liters?)$/i
+
+/** "2 slices · 60 g", "500 g", "1,000 ml", "5 items, from your photo"; "1 serving" only when nothing else is known. */
 export function quantityLabel(payload: FoodPayload): string {
   // Geo's itemised logs carry items; a Log-food photo (log-from-estimate) keeps them under estimate.items.
   const items = payload.items?.length || (payload as { estimate?: { items?: unknown[] } }).estimate?.items?.length
   if (items) return `${items} item${items === 1 ? '' : 's'}, from your photo`
   const servings = typeof payload.servings === 'number' ? payload.servings : undefined
   const label = typeof payload.serving_label === 'string' ? payload.serving_label.trim() : ''
-  if (servings !== undefined && label) {
-    const plural = servings === 1 ? label.replace(/^servings$/i, 'serving') : /s$/i.test(label) ? label : `${label}s`
-    return `${servings} ${plural}`
+  const grams = payload.quantity_g || (servings !== undefined && payload.serving_size_g ? servings * payload.serving_size_g : 0)
+  const amount = grams ? `${(Math.round(grams * 10) / 10).toLocaleString('en-AU')} ${LIQUID_LABEL.test(label) ? 'ml' : 'g'}` : ''
+  if (servings !== undefined && label && !UNIT_LABEL.test(label)) {
+    const noun = servings === 1 ? label : /s$/i.test(label) ? label : /(?:ch|sh|x|z)$/i.test(label) ? `${label}es` : `${label}s`
+    return amount ? `${servings} ${noun} · ${amount}` : `${servings} ${noun}`
   }
+  if (amount) return amount
   if (servings !== undefined) return `${servings} serving${servings === 1 ? '' : 's'}`
-  if (payload.quantity_g) return `${Math.round(payload.quantity_g * 10) / 10}g`
   return '1 serving'
 }

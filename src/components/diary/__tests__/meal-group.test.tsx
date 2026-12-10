@@ -108,7 +108,7 @@ describe('MealGroup photo-led rows (journey-food C3, D1)', () => {
 })
 
 // George, 2026-07-10: countable single-serve foods must read as natural
-// servings ("3 eggs", "2 slices"), not grams or a bare "1 serving".
+// servings ("3 eggs", "2 slices") alongside their known amounts.
 describe('serving_label quantity rendering', () => {
   beforeEach(() => vi.clearAllMocks())
 
@@ -118,14 +118,13 @@ describe('serving_label quantity rendering', () => {
     )
   }
 
-  it('renders "3 eggs" when serving_label + servings are present', () => {
+  it('renders "3 eggs · 150 g" when serving_label + servings and grams are present', () => {
     renderWith({
       food_name: 'Egg, whole',
       servings: 3, serving_label: 'egg', serving_size_g: 50, quantity_g: 150,
       est_macros: { calories: 216, protein: 19, carbs: 1, fat: 15 },
     })
-    expect(screen.getByText(/3 eggs/i)).toBeInTheDocument()
-    expect(screen.queryByText(/150g/)).not.toBeInTheDocument()
+    expect(screen.getByText(/3 eggs · 150 g/i)).toBeInTheDocument()
   })
 
   it('pluralizes correctly: "1 egg" (singular) and "4 slices"', () => {
@@ -145,11 +144,11 @@ describe('serving_label quantity rendering', () => {
 
   it('falls back to grams for a bulk food with no serving_label', () => {
     renderWith({ food_name: 'Rice', quantity_g: 180, est_macros: { calories: 234 } })
-    expect(screen.getByText(/180g/)).toBeInTheDocument()
+    expect(screen.getByText(/180 g/)).toBeInTheDocument()
   })
 
-  it('still shows "N servings" when servings present but no serving_label', () => {
+  it('shows the known amount when servings are present without a serving_label', () => {
     renderWith({ food_name: 'Protein shake', servings: 2, quantity_g: 500, est_macros: { calories: 300 } })
-    expect(screen.getByText(/2 servings/i)).toBeInTheDocument()
+    expect(screen.getByText(/500 g/i)).toBeInTheDocument()
   })
 })

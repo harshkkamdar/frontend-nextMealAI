@@ -107,6 +107,26 @@ describe('FoodLogForm', () => {
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('Greek yoghurt'), expect.stringContaining('Banana')])
   })
 
+  it('ticks the recent food added, announces it, and lets the tick add another serving', async () => {
+    render(<FoodLogForm />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Banana to your plate' }))
+    const added = screen.getByRole('button', { name: 'Added Banana. Add another serving' })
+    expect(added.querySelector('.bg-accent')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Added Banana to your plate')
+    expect(screen.getByRole('button', { name: 'Add Greek yoghurt to your plate' })).toBeInTheDocument()
+    fireEvent.click(added)
+    expect(screen.getByTestId('food-meal-tray')).toHaveTextContent('2 items · 210 kcal')
+  })
+
+  it('ticks a database search result with an id using its plate name', async () => {
+    mocks.searchFoods.mockResolvedValue([{ ...BANANA, source: 'usda' }])
+    render(<FoodLogForm />)
+    fireEvent.change(screen.getByTestId('food-search-input'), { target: { value: 'banana' } })
+    const results = await screen.findByRole('region', { name: 'Search results' })
+    fireEvent.click(within(results).getByRole('button', { name: 'Add Banana to your plate' }))
+    expect(within(results).getByRole('button', { name: 'Added Banana. Add another serving' })).toBeInTheDocument()
+  })
+
   it('the item sheet accepts any serving amount and logs that amount', async () => {
     render(<FoodLogForm />)
     fireEvent.click((await screen.findAllByTestId('personal-food-row'))[0])

@@ -164,7 +164,7 @@ describe('FoodSearchSheet edit mode (FB-R5-03)', () => {
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
     await waitFor(() => expect(updateLog).toHaveBeenCalled())
     expect(row.payload).not.toHaveProperty('servings')
-    expect(quantityLabel(row.payload as FoodPayload)).toBe('150g') // was still "2 eggs"
+    expect(quantityLabel(row.payload as FoodPayload)).toBe('150 g') // was still "2 eggs"
   })
 
   it('an itemised log edits one component and saves the items with summed totals', async () => {
