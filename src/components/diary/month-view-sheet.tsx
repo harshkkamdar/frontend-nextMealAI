@@ -89,7 +89,7 @@ export function MonthViewSheet({
       Math.round((Date.parse(today) - Date.parse(anchor)) / 86_400_000) + 32
     )
     const dayOf = (l: Log) =>
-      l.local_date ?? new Date(l.created_at).toISOString().split('T')[0]
+      l.local_date ?? todayLocalISO(tz, new Date(l.created_at))
     Promise.all([
       getLogs({ type: 'food', days: daysBack }),
       getLogs({ type: 'workout', days: daysBack }).catch(() => [] as Log[]),

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { formatSleep, geoAction, mealRows, shiftDate, sleepTile, stepsTile, waterGlassesToday, weekSeries, weightJourney, weightTile } from '@/components/dashboard/home-data'
+import { describe, expect, it, vi } from 'vitest'
+import { formatSleep, geoAction, logDate, mealRows, shiftDate, sleepTile, stepsTile, waterGlassesToday, weekSeries, weightJourney, weightTile } from '@/components/dashboard/home-data'
+import * as timezone from '@/lib/timezone'
 import type { Log } from '@/types/logs.types'
 
 const TODAY = '2026-10-26'
@@ -9,6 +10,29 @@ function log(type: string, date: string, payload: Record<string, unknown>, at = 
 }
 
 describe('home-data', () => {
+  it('counts legacy logs on 11 December in Australia/Sydney, matching Food', () => {
+    const tz = 'Australia/Sydney'
+    const today = '2026-12-11'
+    const legacy = (type: string, payload: Record<string, unknown>) => ({ ...log(type, '2026-12-10', payload, '2026-12-10T20:00:00Z'), local_date: null }) as Log
+    const logs = [legacy('steps', { steps: 5000 }), legacy('sleep', { hours: 7 }), legacy('weight', { weight_kg: 80 }), legacy('water', { glasses: 2 }), legacy('food', { food_name: 'Oats', calories: 300 })]
+    expect(logDate(logs[0], tz)).toBe(today)
+    expect(stepsTile(logs, today, tz).today).toBe(5000)
+    expect(sleepTile(logs, today, tz).hours).toBe(7)
+    expect(weightTile(logs, null, today, tz).date).toBe(today)
+    expect(weightJourney(logs, { kg: null, date: null }, tz)).toEqual([{ date: today, kg: 80 }])
+    expect(waterGlassesToday(logs, today, tz)).toBe(2)
+    expect(mealRows(logs, today, tz)).toEqual([{ meal: 'Snack', kcal: 300, items: ['Oats'] }])
+    expect(weekSeries(logs, 'steps', today, tz)[6].value).toBe(5000)
+    expect(stepsTile(logs, '2026-12-10', tz).today).toBeNull()
+    const detected = vi.spyOn(timezone, 'detectIanaTimezone').mockReturnValue(tz)
+    try {
+      expect(stepsTile(logs, today).today).toBe(5000)
+    } finally {
+      detected.mockRestore()
+    }
+    expect(logDate({ ...logs[0], local_date: '2026-12-09' }, tz)).toBe('2026-12-09')
+  })
+
   it('shifts calendar dates across month ends', () => {
     expect(shiftDate('2026-11-01', -1)).toBe('2026-10-31')
     expect(shiftDate(TODAY, 6)).toBe('2026-11-01')

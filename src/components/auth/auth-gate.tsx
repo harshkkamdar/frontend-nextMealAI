@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { getOnboardingStatus, getProfile } from '@/lib/api/profile.api'
+import { kvGet, kvRemove, kvSet } from '@/lib/platform/storage'
 import { useAuthStore } from '@/stores/auth.store'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 
@@ -10,13 +11,15 @@ export function AuthGate({ children, mode }: { children: React.ReactNode; mode: 
   const router = useRouter()
   const pathname = usePathname()
   const accessToken = useAuthStore((state) => state.accessToken)
+  const userId = useAuthStore((state) => state.user?.id)
   const hasHydrated = useAuthStore((state) => state.hasHydrated)
   const status = useOnboardingStore((state) => state.status)
   const setStatus = useOnboardingStore((state) => state.setStatus)
   const consent = useOnboardingStore((state) => state.consent)
   const setConsent = useOnboardingStore((state) => state.setConsent)
   const statusRequestStarted = useRef(false)
-  const profileRequestStarted = useRef(false)
+  const profileRequestStarted = useRef<string | null>(null)
+  const profileRequestInFlight = useRef<string | null>(null)
   const isConsentPath = pathname.startsWith('/onboarding/consent')
 
   useEffect(() => {
@@ -36,21 +39,42 @@ export function AuthGate({ children, mode }: { children: React.ReactNode; mode: 
       .catch(() => setStatus('complete'))
   }, [accessToken, hasHydrated, router, setStatus, status])
 
+  const checkConsent = useCallback(async () => {
+    if (!accessToken) return
+    const account = userId ?? accessToken
+    if (profileRequestInFlight.current === account) return
+    profileRequestStarted.current = account
+    profileRequestInFlight.current = account
+    const key = userId ? `fiqr:consent:${userId}` : null
+    const isCurrentAccount = () => useAuthStore.getState().accessToken === accessToken && useAuthStore.getState().user?.id === userId
+    try {
+      const profile = await getProfile()
+      const consentFields = profile as typeof profile & {
+        ai_consent_at?: string | null
+        health_disclaimer_ack_at?: string | null
+      }
+      const verified = Boolean(consentFields.ai_consent_at && consentFields.health_disclaimer_ack_at)
+      if (isCurrentAccount()) setConsent(verified)
+      if (key) await (verified ? kvSet(key, '1') : kvRemove(key)).catch(() => {})
+    } catch {
+      const stored = key ? await kvGet(key).catch(() => null) : null
+      if (isCurrentAccount()) setConsent(stored === '1')
+    } finally {
+      if (profileRequestInFlight.current === account) profileRequestInFlight.current = null
+    }
+  }, [accessToken, setConsent, userId])
+
   useEffect(() => {
     if (!hasHydrated || !accessToken || status !== 'complete') return
-    if (consent !== 'unknown' || profileRequestStarted.current) return
+    if (consent === 'unknown' && profileRequestStarted.current !== (userId ?? accessToken)) void checkConsent()
+  }, [accessToken, checkConsent, consent, hasHydrated, status, userId])
 
-    profileRequestStarted.current = true
-    getProfile()
-      .then((profile) => {
-        const consentFields = profile as typeof profile & {
-          ai_consent_at?: string | null
-          health_disclaimer_ack_at?: string | null
-        }
-        setConsent(Boolean(consentFields.ai_consent_at && consentFields.health_disclaimer_ack_at))
-      })
-      .catch(() => setConsent(false))
-  }, [accessToken, consent, hasHydrated, setConsent, status])
+  useEffect(() => {
+    if (!hasHydrated || !accessToken || status !== 'complete') return
+    const onOnline = () => { void checkConsent() }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [accessToken, checkConsent, hasHydrated, status])
 
   useEffect(() => {
     if (!hasHydrated || !accessToken || status === 'unknown') return

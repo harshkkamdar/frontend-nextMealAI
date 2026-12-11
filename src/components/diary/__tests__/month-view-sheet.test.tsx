@@ -27,6 +27,17 @@ describe('MonthViewSheet', () => {
 describe('MonthViewSheet on a past month', () => {
   afterEach(() => vi.useRealTimers())
 
+  it('buckets legacy food and workout logs on 11 December in Australia/Sydney', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-12T10:00:00Z'))
+    const legacy = { ...food, local_date: null, created_at: '2026-12-10T20:00:00Z' }
+    getLogs.mockImplementation(({ type }: { type: string }) => Promise.resolve([{ ...legacy, type, payload: type === 'food' ? food.payload : {} }]))
+    render(<MonthViewSheet isOpen initialDate="2026-12-11" onClose={() => {}} onSelectDate={() => {}} tz="Australia/Sydney" />)
+    expect(await screen.findByRole('button', { name: '2026-12-11, 300 kcal, workout logged' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2026-12-10' })).toBeInTheDocument()
+    expect(screen.getByText('1 day logged')).toBeInTheDocument()
+  })
+
   it('fills every day of last month, past the newest 50 rows', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-17T10:00:00Z'))

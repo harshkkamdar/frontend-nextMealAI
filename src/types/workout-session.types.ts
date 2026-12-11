@@ -35,6 +35,7 @@ export interface SessionExercise {
 
 export interface WorkoutSession {
   id: string
+  version?: number
   user_id: string
   plan_id: string | null
   plan_day_index: number | null

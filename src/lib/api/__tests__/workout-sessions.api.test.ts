@@ -10,7 +10,9 @@ vi.mock('@/lib/platform/network', async (importOriginal) => {
   return { ...actual, isOnline: vi.fn().mockResolvedValue(false) }
 })
 
-import { completeWorkoutSession } from '@/lib/api/workout-sessions.api'
+import { completeWorkoutSession, updateWorkoutSession } from '@/lib/api/workout-sessions.api'
+import { apiFetch } from '@/lib/api/client'
+import { isOnline } from '@/lib/platform/network'
 import { useOfflineQueue } from '@/lib/offline/queue.store'
 import type { WorkoutSession } from '@/types/workout-session.types'
 
@@ -36,5 +38,27 @@ describe('completeWorkoutSession offline', () => {
     expect(done.exercises).toEqual(live.exercises)
     expect(done.day_name).toBe('Push')
     expect(useOfflineQueue.getState().items[0].path).toBe('/v1/workout-sessions/s-1/complete')
+  })
+})
+
+describe('updateWorkoutSession versions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useOfflineQueue.setState({ items: [], dead: [] })
+  })
+
+  it('passes the version to the PATCH request and returns the server version', async () => {
+    vi.mocked(isOnline).mockResolvedValueOnce(true)
+    vi.mocked(apiFetch).mockResolvedValueOnce({ ...live, version: 5 })
+    const result = await updateWorkoutSession(live.id, { exercises: live.exercises, version: 4 })
+    expect(apiFetch).toHaveBeenCalledWith('/v1/workout-sessions/s-1', expect.objectContaining({ method: 'PATCH', body: { exercises: live.exercises, version: 4 } }))
+    expect(result.version).toBe(5)
+  })
+
+  it('keeps the supplied version in the offline patch body', async () => {
+    vi.mocked(isOnline).mockResolvedValueOnce(false)
+    const result = await updateWorkoutSession(live.id, { exercises: live.exercises, version: 4 })
+    expect(useOfflineQueue.getState().items[0].body).toEqual({ exercises: live.exercises, version: 4 })
+    expect(result.version).toBe(4)
   })
 })

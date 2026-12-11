@@ -1,8 +1,9 @@
+import { detectIanaTimezone, todayLocalISO } from '@/lib/timezone'
 import type { CreateLogInput, FoodPayload, Log, StepsPayload } from '@/types/logs.types'
 
-/** Calendar date of a log in the user's day (backend local_date, else the UTC date of created_at). */
-export function logDate(log: Log): string {
-  return log.local_date ?? log.created_at.slice(0, 10)
+/** Calendar date of a log in the user's day, matching Food's legacy-log fallback. */
+export function logDate(log: Log, tz = detectIanaTimezone()): string {
+  return log.local_date ?? todayLocalISO(tz, new Date(log.created_at))
 }
 
 /** YYYY-MM-DD shifted by `days` (UTC arithmetic on a calendar date, so no DST drift). */
@@ -30,10 +31,10 @@ export interface StepsTile {
   yesterday: number | null
 }
 
-export function stepsTile(logs: Log[], today: string): StepsTile {
+export function stepsTile(logs: Log[], today: string, tz = detectIanaTimezone()): StepsTile {
   const steps = ofType(logs, 'steps')
   const on = (date: string) => {
-    const log = steps.find((entry) => logDate(entry) === date)
+    const log = steps.find((entry) => logDate(entry, tz) === date)
     return log ? num((log.payload as StepsPayload).steps) : null
   }
   return { today: on(today), yesterday: on(shiftDate(today, -1)) }
@@ -49,11 +50,11 @@ export interface WeightTile {
   date: string | null
 }
 
-export function weightTile(logs: Log[], fallbackKg: number | null | undefined, today: string): WeightTile {
+export function weightTile(logs: Log[], fallbackKg: number | null | undefined, today: string, tz = detectIanaTimezone()): WeightTile {
   const byDay = new Map<string, number>()
   for (const log of ofType(logs, 'weight')) {
     const kg = num((log.payload as { weight_kg?: number }).weight_kg)
-    const date = logDate(log)
+    const date = logDate(log, tz)
     if (kg !== null && !byDay.has(date)) byDay.set(date, kg)
   }
   const days = [...byDay.keys()].sort()
@@ -70,11 +71,11 @@ export function weightTile(logs: Log[], fallbackKg: number | null | undefined, t
 }
 
 /** The progress chart's points, oldest first: the profile's weight on the day you joined, then one per day weighed. */
-export function weightJourney(logs: Log[], start: { kg: number | null | undefined; date: string | null | undefined }): { date: string; kg: number }[] {
+export function weightJourney(logs: Log[], start: { kg: number | null | undefined; date: string | null | undefined }, tz = detectIanaTimezone()): { date: string; kg: number }[] {
   const byDay = new Map<string, number>()
   for (const log of ofType(logs, 'weight')) {
     const kg = num((log.payload as { weight_kg?: number }).weight_kg)
-    if (kg !== null && !byDay.has(logDate(log))) byDay.set(logDate(log), kg)
+    if (kg !== null && !byDay.has(logDate(log, tz))) byDay.set(logDate(log, tz), kg)
   }
   const points = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, kg]) => ({ date, kg }))
   const startKg = num(start.kg)
@@ -90,19 +91,19 @@ export interface SleepTile {
   nights: (number | null)[]
 }
 
-export function sleepTile(logs: Log[], today: string): SleepTile {
+export function sleepTile(logs: Log[], today: string, tz = detectIanaTimezone()): SleepTile {
   const sleep = ofType(logs, 'sleep')
   const on = (date: string) => {
-    const log = sleep.find((entry) => logDate(entry) === date)
+    const log = sleep.find((entry) => logDate(entry, tz) === date)
     return log ? num((log.payload as { hours?: number }).hours) : null
   }
   const nights = Array.from({ length: 7 }, (_, index) => on(shiftDate(today, index - 6)))
   return { hours: nights[6], nights }
 }
 
-export function waterGlassesToday(logs: Log[], today: string): number {
+export function waterGlassesToday(logs: Log[], today: string, tz = detectIanaTimezone()): number {
   return ofType(logs, 'water')
-    .filter((log) => logDate(log) === today)
+    .filter((log) => logDate(log, tz) === today)
     .reduce((total, log) => total + (num((log.payload as { glasses?: number }).glasses) ?? 0), 0)
 }
 
@@ -115,10 +116,10 @@ export interface MealRow {
 }
 
 /** Today's food logs as one row per meal, in day order; meals with nothing logged are left out. */
-export function mealRows(logs: Log[], today: string): MealRow[] {
+export function mealRows(logs: Log[], today: string, tz = detectIanaTimezone()): MealRow[] {
   const rows = new Map<MealRow['meal'], MealRow>()
   for (const log of logs) {
-    if (log.type !== 'food' || logDate(log) !== today) continue
+    if (log.type !== 'food' || logDate(log, tz) !== today) continue
     // Food logs carry calories in est_macros; a bare `calories` is only a legacy fallback.
     const payload = log.payload as FoodPayload & { calories?: number }
     const raw = (payload.meal_type ?? 'Snack').toLowerCase()
@@ -140,12 +141,12 @@ export function formatSleep(hours: number): string {
 }
 
 /** Seven days ending today, oldest first, for the Steps and Sleep week pages; null where nothing was logged. */
-export function weekSeries(logs: Log[], type: 'steps' | 'sleep', today: string): { date: string; value: number | null }[] {
+export function weekSeries(logs: Log[], type: 'steps' | 'sleep', today: string, tz = detectIanaTimezone()): { date: string; value: number | null }[] {
   const rows = ofType(logs, type)
   const field = type === 'steps' ? 'steps' : 'hours'
   return Array.from({ length: 7 }, (_, index) => {
     const date = shiftDate(today, index - 6)
-    const log = rows.find((entry) => logDate(entry) === date)
+    const log = rows.find((entry) => logDate(entry, tz) === date)
     return { date, value: log ? num((log.payload as Record<string, unknown>)[field]) : null }
   })
 }
@@ -160,17 +161,17 @@ export type GeoAction =
  * nothing logged all week opens the log sheet; protein short with calories to spare re-logs the
  * highest-protein food from the past week that fits what is left. Otherwise the line stays a sentence.
  */
-export function geoAction(logs: Log[], today: string, left: { kcal: number; protein: number }): GeoAction | null {
+export function geoAction(logs: Log[], today: string, left: { kcal: number; protein: number }, tz = detectIanaTimezone()): GeoAction | null {
   const food = logs.filter((log) => log.type === 'food')
   if (food.length === 0) return { kind: 'log-meal' }
   if (left.protein < 10 || left.kcal <= 0) return null
-  const loggedToday = new Set(food.filter((log) => logDate(log) === today).map((log) => (log.payload as FoodPayload).food_name?.toLowerCase()))
+  const loggedToday = new Set(food.filter((log) => logDate(log, tz) === today).map((log) => (log.payload as FoodPayload).food_name?.toLowerCase()))
   let best: { log: Log; protein: number } | null = null
   for (const log of food.sort(newestFirst)) {
     const payload = log.payload as FoodPayload
     const protein = Number(payload.est_macros?.protein) || 0
     const kcal = Number(payload.est_macros?.calories) || 0
-    if (logDate(log) >= today || !payload.food_name || loggedToday.has(payload.food_name.toLowerCase())) continue
+    if (logDate(log, tz) >= today || !payload.food_name || loggedToday.has(payload.food_name.toLowerCase())) continue
     if (protein < 10 || kcal <= 0 || kcal > left.kcal) continue
     if (!best || protein > best.protein) best = { log, protein }
   }

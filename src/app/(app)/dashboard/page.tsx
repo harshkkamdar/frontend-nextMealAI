@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { emphasizeGeoMeasurements, formatDashboardDate, getDashboardGeoLine, quietDayGeoLine } from '@/components/dashboard/dashboard-helpers'
 import { HomeEntrance, HomeErrorCard, WATER_GOAL_GLASSES, weightDeltaText } from '@/components/dashboard/home-cards'
 import { CheckInDueRow, HomeSkeleton } from '@/components/dashboard/home-today'
-import { geoAction, sleepTile, stepsTile, waterGlassesToday, weightTile } from '@/components/dashboard/home-data'
+import { logDate, geoAction, sleepTile, stepsTile, waterGlassesToday, weightTile } from '@/components/dashboard/home-data'
 import { useHealthSource } from '@/components/dashboard/health-week'
 import { logWithUndo } from '@/components/dashboard/log-with-undo'
 import { MacroSheet } from '@/components/dashboard/macro-sheet'
@@ -133,7 +133,7 @@ export default function DashboardPage() {
   const mealPlan = (plans.find((plan) => plan.type === 'meal') as MealPlan) ?? null
   const day = summary?.daily_breakdown?.find((entry) => entry.date === today)
   const targets: Record<MacroKey, number> = effectiveTargets(mealPlan, profile, 0)
-  const todayLogs = useMemo(() => logs.filter((log) => (log.local_date ?? log.created_at.slice(0, 10)) === today), [logs, today])
+  const todayLogs = useMemo(() => logs.filter((log) => logDate(log) === today), [logs, today])
   const todayFood = useMemo(() => todayLogs.filter((log) => log.type === 'food'), [todayLogs])
   const nudges = useMemo(
     () => data ? computeNudges({ todayLogs, summary, mealPlan, workoutPlan, profile }) : [],

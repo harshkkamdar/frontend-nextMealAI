@@ -71,7 +71,8 @@ async function toApiError(res: Response): Promise<ApiException> {
     res.status,
     text(errorData.error) ?? res.statusText,
     errorData.code,
-    text(errorData.message) ?? (res.status >= 500 ? 'Something went wrong on our side. Try again in a moment.' : undefined)
+    text(errorData.message) ?? (res.status >= 500 ? 'Something went wrong on our side. Try again in a moment.' : undefined),
+    errorData as Record<string, unknown>,
   )
 }
 

@@ -49,7 +49,7 @@ export async function getWorkoutSession(id: string): Promise<WorkoutSession> {
 
 export async function updateWorkoutSession(
   id: string,
-  data: { exercises?: SessionExercise[]; notes?: string; started_at?: string }
+  data: { exercises?: SessionExercise[]; notes?: string; started_at?: string; version?: number }
 ): Promise<WorkoutSession> {
   const result = await updateWorkoutSessionWithStatus(id, data)
   return result.queued ? result.optimistic : result.data
@@ -57,7 +57,7 @@ export async function updateWorkoutSession(
 
 export async function updateWorkoutSessionWithStatus(
   id: string,
-  data: { exercises?: SessionExercise[]; notes?: string; started_at?: string },
+  data: { exercises?: SessionExercise[]; notes?: string; started_at?: string; version?: number },
 ): Promise<OfflineResult<WorkoutSession>> {
   return offlineMutate(
     'workout_patch',

@@ -33,6 +33,7 @@ import { computeCompleteSetResult, firstIncompleteExerciseIndex, isExerciseCompl
 import { useUIStore } from '@/stores/ui.store'
 import { GeoMark } from '@/components/shared/geo-avatar'
 import type { SessionExercise, SetData, WorkoutSession } from '@/types/workout-session.types'
+import { ApiException } from '@/types/api.types'
 import { goBack } from '@/lib/navigation'
 
 /** "2 min", "90 s" or "1 min 30 s" for the plan line. */
@@ -204,7 +205,22 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
 
   /** Saves the latest exercises after any save already running, so writes land in order; keeps the failure for Finish to see. */
   const sendSave = useCallback(() => {
-    const run = savingRef.current.catch(() => undefined).then(() => updateWorkoutSession(sessionId, { exercises: sessionRef.current!.exercises }))
+    const run = savingRef.current.catch(() => undefined).then(async () => {
+      try {
+        const saved = await updateWorkoutSession(sessionId, { exercises: sessionRef.current!.exercises, version: sessionRef.current!.version })
+        // Keep edits made while this request was running; the next chained save uses the new version.
+        const next = { ...sessionRef.current!, version: saved.version }
+        sessionRef.current = next
+        setSession(next)
+      } catch (error) {
+        if (!(error instanceof ApiException) || error.code !== 'STALE_SESSION') throw error
+        const latest = error.body?.session as WorkoutSession | undefined
+        if (!latest || !Array.isArray(latest.exercises)) throw error
+        sessionRef.current = latest
+        setSession(latest)
+        toast.info('Geo changed this workout. Check your last set.')
+      }
+    })
     savingRef.current = run
     run.then(() => { saveFailedRef.current = false }, () => { saveFailedRef.current = true })
     return run

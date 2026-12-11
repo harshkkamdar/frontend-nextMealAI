@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ getWorkoutSession: vi.fn(), updateWorkoutSession: vi.fn(), completeWorkoutSession: vi.fn(), searchExercises: vi.fn() }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }), useSearchParams: () => new URLSearchParams('id=s-old') }))
-vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }) }))
 vi.mock('@/contexts/geo-screen-context', () => ({ useSetGeoScreen: () => {} }))
 vi.mock('@/hooks/useUserTimezone', () => ({ useUserTimezone: () => 'UTC' }))
 vi.mock('@/lib/platform/app', () => ({ haptic: vi.fn() }))
@@ -19,6 +19,7 @@ vi.mock('@/components/ui/fiqr/count-up', () => ({ CountUp: ({ value }: { value: 
 
 import WorkoutFollowPage from '../page'
 import { toast } from 'sonner'
+import { ApiException } from '@/types/api.types'
 
 // Mirrors workout-sessions.controller.ts getSession (a workout_sessions row, select *): an old finished session whose
 // sets hold a rep range in actual_reps, so completeSession's volume came out NaN and was stored as null.
@@ -56,7 +57,7 @@ const set = (n: number, extra: Record<string, unknown> = {}) => ({
   set_number: n, planned_reps: 10, planned_weight_kg: null, actual_reps: null, actual_weight_kg: null, completed: false, completed_at: null, ...extra,
 })
 const liveSession = (exercises: Record<string, unknown>[]) => ({
-  id: 's-old', user_id: 'u', plan_id: 'p1', plan_day_index: 1, day_name: 'Pull', status: 'in_progress',
+  id: 's-old', version: 1, user_id: 'u', plan_id: 'p1', plan_day_index: 1, day_name: 'Pull', status: 'in_progress',
   started_at: new Date(Date.now() - 20 * 60_000).toISOString(), completed_at: null,
   total_volume_kg: null, duration_minutes: null, notes: null, created_at: new Date().toISOString(), deleted_at: null,
   exercises: exercises.map((exercise) => ({ muscle_group: 'back', planned_sets: 2, planned_reps: 10, rest_seconds: 90, instructions: [], notes: null, status: 'pending', ...exercise })),
@@ -110,8 +111,47 @@ describe('A workout under way', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Finish workout' })[0])
 
     await waitFor(() => expect(mocks.completeWorkoutSession).toHaveBeenCalled())
-    expect(mocks.updateWorkoutSession).toHaveBeenCalledWith('s-old', { exercises: [expect.objectContaining({ sets: [expect.objectContaining({ completed: true, actual_weight_kg: 50, actual_reps: 10 })] })] })
+    expect(mocks.updateWorkoutSession).toHaveBeenCalledWith('s-old', { version: 1, exercises: [expect.objectContaining({ sets: [expect.objectContaining({ completed: true, actual_weight_kg: 50, actual_reps: 10 })] })] })
     expect(mocks.updateWorkoutSession.mock.invocationCallOrder[0]).toBeLessThan(mocks.completeWorkoutSession.mock.invocationCallOrder[0])
+  })
+
+  it('uses the returned version for a chained save and keeps edits made during the first save', async () => {
+    const session = liveSession([{ name: 'Row', planned_sets: 1, sets: [set(1)] }])
+    mocks.getWorkoutSession.mockResolvedValue(session)
+    let resolveFirst!: (value: object) => void
+    mocks.updateWorkoutSession
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockImplementationOnce(async (_id, data) => ({ ...session, ...data, version: 3 }))
+    render(<WorkoutFollowPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'More weight' }))
+    await waitFor(() => expect(mocks.updateWorkoutSession).toHaveBeenCalledTimes(1))
+    expect(mocks.updateWorkoutSession.mock.calls[0][1].version).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: 'More weight' }))
+    // Finish queues the latest edit behind the still-running first save.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Finish workout' })[0])
+    mocks.completeWorkoutSession.mockImplementation(async (_id, current) => ({ ...current, status: 'completed' }))
+    await act(async () => { resolveFirst({ ...session, version: 2 }) })
+    await waitFor(() => expect(mocks.updateWorkoutSession).toHaveBeenCalledTimes(2))
+    expect(mocks.updateWorkoutSession.mock.calls[1][1]).toMatchObject({ version: 2, exercises: [{ sets: [{ actual_weight_kg: 5 }] }] })
+    await waitFor(() => expect(mocks.completeWorkoutSession).toHaveBeenCalled())
+    expect(mocks.completeWorkoutSession.mock.calls[0][1].version).toBe(3)
+  })
+
+  it('replaces a STALE_SESSION save with Geo’s session, shows the info toast, and can finish afterwards', async () => {
+    const session = liveSession([{ name: 'Row', planned_sets: 1, sets: [set(1)] }])
+    const latest = { ...liveSession([{ name: 'Geo Row', planned_sets: 1, sets: [set(1, { actual_weight_kg: 70 })] }]), version: 7 }
+    mocks.getWorkoutSession.mockResolvedValue(session)
+    mocks.updateWorkoutSession.mockRejectedValueOnce(new ApiException(409, 'Conflict', 'STALE_SESSION', undefined, { session: latest }))
+    mocks.completeWorkoutSession.mockImplementation(async (_id, current) => ({ ...current, status: 'completed' }))
+    render(<WorkoutFollowPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'More weight' }))
+    const card = (await screen.findByRole('heading', { name: 'Geo Row' })).closest('article')!
+    expect(within(card).getByLabelText('weight')).toHaveValue('70')
+    expect(toast.info).toHaveBeenCalledWith('Geo changed this workout. Check your last set.')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Finish workout' })[0])
+    await waitFor(() => expect(mocks.completeWorkoutSession).toHaveBeenCalledWith('s-old', latest))
+    expect(mocks.updateWorkoutSession).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('keeps the workout open and does not complete when its last save fails', async () => {
