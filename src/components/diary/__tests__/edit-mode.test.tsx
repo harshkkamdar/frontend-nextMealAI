@@ -91,8 +91,6 @@ describe('FoodSearchSheet edit mode (FB-R5-03)', () => {
   })
 
   it('re-saving a MULTI-serving entry unchanged does NOT double its macros', async () => {
-    // Regression: est_macros is the TOTAL (472 for 2 servings). The editor must
-    // treat it as per-serving=236 so 236×2 re-saves 472, not 944.
     const twoServingLog: Log = {
       ...baseLog,
       payload: {
@@ -103,17 +101,14 @@ describe('FoodSearchSheet edit mode (FB-R5-03)', () => {
       } as FoodPayload,
     }
     const updateLogMock = vi.mocked(updateLog)
-    stored(twoServingLog)
+    const row = stored(twoServingLog)
     render(
       <FoodSearchSheet isOpen mode="edit" existingLog={twoServingLog}
         mealType="Breakfast" onClose={() => {}} onFoodLogged={() => {}} />
     )
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
     await waitFor(() => expect(updateLogMock).toHaveBeenCalled())
-    const arg = updateLogMock.mock.calls[0][1] as Partial<FoodPayload>
-    expect(arg.servings).toBe(2)
-    expect(arg.est_macros?.calories).toBe(472) // not 944
-    expect(arg.quantity_g).toBe(200)
+    expect(row.payload).toMatchObject({ servings: 2, quantity_g: 200, est_macros: { calories: 472 } })
   })
 
   it('save flow updates the log with recomputed quantity_g when servings change', async () => {
@@ -135,18 +130,21 @@ describe('FoodSearchSheet edit mode (FB-R5-03)', () => {
     expect(callArg.quantity_g).toBe(700)  // 350g/serving * 2 = 700
   })
 
-  it('changing the meal saves meal_type with the amount', async () => {
-    const updateLogMock = vi.mocked(updateLog)
-    stored(baseLog)
+  it('changing only the meal patches meal_type and preserves 250 g across 3 servings', async () => {
+    const log: Log = {
+      ...baseLog,
+      payload: { ...baseLog.payload, quantity_g: 250, servings: 3 } as FoodPayload,
+    }
+    const row = stored(log)
     render(
-      <FoodSearchSheet isOpen mode="edit" existingLog={baseLog} editSubtitle="Breakfast, Mon 26 Oct"
+      <FoodSearchSheet isOpen mode="edit" existingLog={log} editSubtitle="Breakfast, Mon 26 Oct"
         mealType="Breakfast" onClose={() => {}} onFoodLogged={() => {}} />
     )
     expect(screen.getByText('Breakfast, Mon 26 Oct')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Lunch' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dinner' }))
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
-    await waitFor(() => expect(updateLogMock).toHaveBeenCalled())
-    expect((updateLogMock.mock.calls[0][1] as Partial<FoodPayload>).meal_type).toBe('lunch')
+    await waitFor(() => expect(updateLog).toHaveBeenCalledWith(log.id, { meal_type: 'dinner' }))
+    expect(row.payload).toMatchObject({ quantity_g: 250, servings: 3, meal_type: 'dinner' })
   })
 
   it('switching "2 eggs" to grams stores grams only: the serving count and its label are cleared', async () => {

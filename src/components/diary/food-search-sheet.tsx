@@ -151,6 +151,7 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
     quantity_g: number
     est_macros: { calories: number; protein: number; carbs: number; fat: number }
   }>>([])
+  const initialEditAmount = useRef<{ servings: number; grams: number; inputMode: typeof inputMode } | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -176,7 +177,7 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
       const servingSize = hasSavedServing
         ? payload.serving_size_g!
         : payload.servings && payload.quantity_g
-          ? Math.round(payload.quantity_g / payload.servings)
+          ? payload.quantity_g / payload.servings
           : null
       // payload.est_macros is the TOTAL for the logged amount, but the
       // confirmation view multiplies macros_per_serving × servings. So for a
@@ -201,15 +202,13 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
         is_favorite: false,
         use_count: 0,
       })
-      if (typeof payload.servings === 'number' && payload.servings > 0) {
-        setInputMode('servings')
-        setServings(payload.servings)
-        setGrams(servingSize ?? payload.quantity_g ?? 100)
-      } else {
-        setInputMode('grams')
-        setGrams(payload.quantity_g ?? 0)
-        setServings(1)
-      }
+      const amount = typeof payload.servings === 'number' && payload.servings > 0
+        ? { inputMode: 'servings' as const, servings: editServings, grams: servingSize ?? payload.quantity_g ?? 100 }
+        : { inputMode: 'grams' as const, servings: 1, grams: payload.quantity_g ?? 0 }
+      initialEditAmount.current = amount
+      setInputMode(amount.inputMode)
+      setServings(amount.servings)
+      setGrams(amount.grams)
       setQuery('')
       setResults([])
       setShowCustomForm(false)
@@ -483,11 +482,16 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
     )
     // An itemised log saves its components (the backend re-sums the parent); a single food saves its amount.
     // Grams clear the serving count and its label (null removes the key; "2 eggs" must not survive a switch to 150 g).
+    const initial = initialEditAmount.current
+    const amountUnchanged = initial?.inputMode === inputMode && initial.servings === servings && initial.grams === grams
+    const meal_type = editMeal.toLowerCase()
     const updated: LogPayloadPatch<FoodPayload> = editItems
-      ? { items: editItems, est_macros: quantizeMacros(sumItems(editItems)), meal_type: editMeal.toLowerCase() }
-      : inputMode === 'servings'
-        ? { quantity_g: quantity, servings, est_macros: macros, meal_type: editMeal.toLowerCase() }
-        : { quantity_g: quantity, servings: null, serving_label: null, est_macros: macros, meal_type: editMeal.toLowerCase() }
+      ? { items: editItems, est_macros: quantizeMacros(sumItems(editItems)), meal_type }
+      : amountUnchanged
+        ? { meal_type }
+        : inputMode === 'servings'
+          ? { quantity_g: quantity, servings, est_macros: macros, meal_type }
+          : { quantity_g: quantity, servings: null, serving_label: null, est_macros: macros, meal_type }
     try {
       await updateLog(existingLog.id, updated)
       onLogUpdated?.(existingLog.id, { ...(existingLog.payload as FoodPayload), ...updated } as FoodPayload)

@@ -85,28 +85,28 @@ export async function createLogWithStatus(data: CreateLogInput): Promise<Offline
  */
 export interface BatchCreateLogResult {
   created: Log[]
+  queued: number
   failures: Array<{ index: number; error: string }>
 }
 
 export async function createLogs(items: CreateLogInput[]): Promise<BatchCreateLogResult> {
-  if (items.length === 0) return { created: [], failures: [] }
+  if (items.length === 0) return { created: [], queued: 0, failures: [] }
 
-  const settled = await Promise.allSettled(items.map(async (item) => {
-    const result = await createLogQuiet(item)
-    return result.queued ? result.optimistic : result.data
-  }))
+  const settled = await Promise.allSettled(items.map(createLogQuiet))
+  let queued = 0
   const created: Log[] = []
   const failures: BatchCreateLogResult['failures'] = []
   settled.forEach((res, index) => {
     if (res.status === 'fulfilled') {
-      created.push(res.value)
+      if (res.value.queued) queued++
+      created.push(res.value.queued ? res.value.optimistic : res.value.data)
     } else {
       const error = res.reason instanceof Error ? res.reason.message : 'Failed to create log'
       failures.push({ index, error })
     }
   })
   if (created.length > 0) syncBus.emit('logs:created')
-  return { created, failures }
+  return { created, queued, failures }
 }
 
 /** A PATCH payload: merged over the stored one. Send null to remove a key; undefined never reaches the server (JSON drops it). */

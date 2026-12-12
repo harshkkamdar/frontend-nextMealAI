@@ -151,11 +151,15 @@ export function FoodLogForm() {
     setSaving(true)
     try {
       const drafts = items.map((i) => ({ food_name: i.name, quantity_g: i.grams, est_macros: i.macros, meal_type: meal.toLowerCase(), user_food_id: i.user_food_id, servings: i.servings, serving_size_g: i.serving_size_g }))
-      const { created, failures } = await createLogs(buildFoodLogItems(drafts, null, logDate))
+      const { created, queued, failures } = await createLogs(buildFoodLogItems(drafts, null, logDate))
       const done = items.length - failures.length
       if (failures.length === 0) {
         void haptic('success')
-        toastLogged(`Logged ${items.length === 1 ? items[0].name : `${items.length} items`} to ${meal}`, created.map((log) => log.diet_warning))
+        const message = `Logged ${items.length === 1 ? items[0].name : `${items.length} items`} to ${meal}`
+        toastLogged(
+          queued > 0 ? `${message}. Saved on your phone, syncs when you're back online` : message,
+          created.map((log) => log.diet_warning),
+        )
         router.back()
         return
       }

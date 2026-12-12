@@ -13,6 +13,7 @@ interface OfflineQueueState {
   enqueue: (item: NewQueueItem) => QueueItem
   remove: (id: string) => void
   bump: (id: string, error: string) => void
+  clearDead: () => void
   clear: () => void
 }
 
@@ -39,6 +40,7 @@ export const useOfflineQueue = create<OfflineQueueState>()(
             : item
         )),
       })),
+      clearDead: () => set({ dead: [] }),
       clear: () => set({ items: [], dead: [] }),
     }),
     {

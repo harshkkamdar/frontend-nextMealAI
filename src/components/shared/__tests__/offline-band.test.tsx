@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ online: true, toast: vi.fn() }))
@@ -6,10 +6,11 @@ vi.mock('@/lib/platform/network', () => ({ useOnline: () => mocks.online }))
 vi.mock('@/lib/offline/sync', () => ({ drainQueue: vi.fn() }))
 vi.mock('sonner', () => ({ toast: mocks.toast }))
 
+import type { QueueItem } from '@/types/offline.types'
 import { OfflineBand } from '@/components/shared/offline-band'
 import { moveToDead, useOfflineQueue } from '@/lib/offline/queue.store'
 
-const item = (id: string) => ({ id, method: 'POST', path: '/v1/logs', body: {}, createdAt: '', attempts: 0 })
+const item = (id: string): QueueItem => ({ id, kind: 'food_log', method: 'POST', path: '/v1/logs', body: {}, createdAt: '', attempts: 0 })
 
 beforeEach(() => {
   mocks.online = true
@@ -28,7 +29,7 @@ describe('OfflineBand (status capsule)', () => {
 
   it('hands over to one toast when waiting changes sync after being offline', () => {
     mocks.online = false
-    useOfflineQueue.setState({ items: [item('a'), item('b'), item('c')] as never })
+    useOfflineQueue.setState({ items: [item('a'), item('b'), item('c')] })
     const { rerender } = render(<OfflineBand />)
     mocks.online = true
     rerender(<OfflineBand />)
@@ -39,11 +40,20 @@ describe('OfflineBand (status capsule)', () => {
   })
 
   it('does not count changes that failed for good as synced', () => {
-    useOfflineQueue.setState({ items: [item('a'), item('b')] as never })
+    useOfflineQueue.setState({ items: [item('a'), item('b')] })
     render(<OfflineBand />)
     act(() => moveToDead('a'))
     act(() => useOfflineQueue.setState({ items: [] }))
     expect(mocks.toast).toHaveBeenCalledWith('1 change synced', { id: 'fiqr-synced' })
+  })
+
+  it('shows dead changes when online and dismisses them', () => {
+    useOfflineQueue.setState({ dead: [item('a')] })
+    render(<OfflineBand />)
+    expect(screen.getByRole('status')).toHaveTextContent("1 change couldn't be saved. Please redo it.")
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(useOfflineQueue.getState().dead).toEqual([])
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('on a screen whose save is queued offline, says the save waits on the phone', () => {

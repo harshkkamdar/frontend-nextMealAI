@@ -89,6 +89,14 @@ function backendSaveFood(foods: UserFood[]) {
   }
 }
 
+function fillCustomFood({ calories = '0', protein = '0' } = {}) {
+  fireEvent.change(screen.getByLabelText('Serving, g'), { target: { value: '100' } })
+  fireEvent.change(screen.getByLabelText('Calories'), { target: { value: calories } })
+  fireEvent.change(screen.getByLabelText('Protein, g'), { target: { value: protein } })
+  fireEvent.change(screen.getByLabelText('Carbs, g'), { target: { value: '0' } })
+  fireEvent.change(screen.getByLabelText('Fat, g'), { target: { value: '0' } })
+}
+
 describe('FoodLogForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -187,6 +195,18 @@ describe('FoodLogForm', () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Logged 2 items to Dinner', undefined)
   })
 
+  it('says a plate queued offline was saved on the phone', async () => {
+    mocks.searchParamsStr = 'meal=dinner'
+    mocks.createLogs.mockResolvedValueOnce({ created: [{ pending: true }], queued: 1, failures: [] })
+    render(<FoodLogForm />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Banana to your plate' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Log' }))
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith(
+      "Logged Banana to Dinner. Saved on your phone, syncs when you're back online",
+      undefined,
+    ))
+  })
+
   it('a partial save keeps only what failed on the plate and says so', async () => {
     mocks.createLogs.mockResolvedValueOnce({ created: [{}], failures: [{ index: 1, error: 'x' }] })
     render(<FoodLogForm />)
@@ -282,12 +302,23 @@ describe('FoodLogForm', () => {
     expect(await screen.findByTestId('photo-result')).toBeInTheDocument()
   })
 
+  it('blocks creating a custom food with blank protein', async () => {
+    render(<FoodLogForm />)
+    fireEvent.change(screen.getByTestId('food-search-input'), { target: { value: 'dosa' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Create "dosa"' }))
+    fillCustomFood({ calories: '90', protein: '' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save food' }))
+    expect(mocks.toastError).toHaveBeenCalledWith('Fill in calories, protein, carbs and fat. Use 0 when there is none.')
+    expect(mocks.saveFood).not.toHaveBeenCalled()
+  })
+
   it('creates a food from a no-match search and opens its amount sheet', async () => {
     render(<FoodLogForm />)
     fireEvent.change(screen.getByTestId('food-search-input'), { target: { value: 'dosa' } })
     const create = await screen.findByRole('button', { name: 'Create "dosa"' })
     fireEvent.click(create)
     expect(screen.getByLabelText('Name')).toHaveValue('dosa')
+    fillCustomFood()
     fireEvent.click(screen.getByRole('button', { name: 'Save food' }))
     await waitFor(() => expect(mocks.saveFood).toHaveBeenCalledWith(expect.objectContaining({ name: 'dosa', serving_size_g: 100, source: 'manual' })))
     const sheet = await screen.findByTestId('food-item-sheet')
@@ -351,7 +382,7 @@ describe('FoodLogForm', () => {
     render(<FoodLogForm />)
     fireEvent.change(screen.getByTestId('food-search-input'), { target: { value: 'banana' } })
     fireEvent.click(await screen.findByRole('button', { name: 'Create "banana"' }))
-    fireEvent.change(screen.getByLabelText('Calories'), { target: { value: '90' } })
+    fillCustomFood({ calories: '90' })
     fireEvent.click(screen.getByRole('button', { name: 'Save food' }))
     const sheet = await screen.findByTestId('food-item-sheet')
     expect(within(sheet).getByRole('heading', { name: 'Banana' })).toBeInTheDocument()

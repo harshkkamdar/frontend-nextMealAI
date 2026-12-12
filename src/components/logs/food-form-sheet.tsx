@@ -34,12 +34,23 @@ export function FoodFormSheet({ open, food, initialName = '', onClose, onSaved }
       toast.error('Give the food a name')
       return
     }
-    const macros = { calories: parseInt(calories) || 0, protein: parseFloat(protein) || 0, carbs: parseFloat(carbs) || 0, fat: parseFloat(fat) || 0 }
+    const nutrition = { calories, protein, carbs, fat }
+    const macros = { calories: Number(calories), protein: Number(protein), carbs: Number(carbs), fat: Number(fat) }
+    if (Object.values(nutrition).some((value) => !value.trim()) ||
+        Object.values(macros).some((value) => !Number.isFinite(value) || value < 0)) {
+      toast.error('Fill in calories, protein, carbs and fat. Use 0 when there is none.')
+      return
+    }
+    const servingGrams = Number(servingSize)
+    if (!food && (!Number.isFinite(servingGrams) || servingGrams <= 0)) {
+      toast.error('Add the serving size in grams.')
+      return
+    }
     setSaving(true)
     try {
       const saved = food
         ? await updateFood(food.id, { name: name.trim(), macros_per_serving: macros })
-        : await saveFood({ name: name.trim(), brand: brand.trim() || undefined, serving_size_g: parseFloat(servingSize) || 100, macros_per_serving: macros, source: 'manual', is_favorite: false })
+        : await saveFood({ name: name.trim(), brand: brand.trim() || undefined, serving_size_g: servingGrams, macros_per_serving: macros, source: 'manual', is_favorite: false })
       onSaved(food ? { ...food, ...saved, name: name.trim(), macros_per_serving: macros } : saved)
       void haptic('success')
       toast.success(food ? 'Food updated' : 'Food saved')
@@ -59,7 +70,7 @@ export function FoodFormSheet({ open, food, initialName = '', onClose, onSaved }
 
   return (
     <BottomSheet open={open} onClose={onClose} ariaLabel={food ? 'Edit food' : 'Add a food'}>
-      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <form noValidate onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-2 pt-2">
           <h2 className="text-headline text-ink">{food ? 'Edit food' : 'Add a food'}</h2>
           {field('food-name', 'Name', name, setName, { type: 'text', placeholder: 'Overnight oats', autoFocus: !food })}
