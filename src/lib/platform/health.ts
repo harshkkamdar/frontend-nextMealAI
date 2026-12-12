@@ -29,8 +29,8 @@ export async function isHealthConnected(): Promise<boolean> {
   return (await kvGet(connectedKey())) === '1'
 }
 
-export async function connectHealth(): Promise<boolean> {
-  if (!isNative()) return false
+export async function connectHealth(): Promise<{ synced: boolean } | null> {
+  if (!isNative()) return null
   try {
     const { Health } = await import('@flomentumsolutions/capacitor-health-extended')
     const result = await Health.requestHealthPermissions({
@@ -45,12 +45,11 @@ export async function connectHealth(): Promise<boolean> {
       ],
     })
     const connected = platform() === 'ios' || (platform() === 'android' && result.permissions.READ_STEPS === true)
-    if (!connected) return false
+    if (!connected) return null
     await kvSet(connectedKey(), '1')
-    await syncHealth(30)
-    return true
+    return { synced: (await syncHealth(30)) !== null }
   } catch {
-    return false
+    return null
   }
 }
 
@@ -69,7 +68,7 @@ export async function lastHealthSync(): Promise<string | null> {
   return kvGet(LAST_SYNC_KEY)
 }
 
-export async function syncHealth(days = 7): Promise<number> {
+export async function syncHealth(days = 7): Promise<number | null> {
   if (!isNative()) return 0
   try {
     if (!(await isHealthConnected())) return 0
@@ -132,7 +131,7 @@ export async function syncHealth(days = 7): Promise<number> {
     syncBus.emit('logs:updated')
     return upserted
   } catch {
-    return 0
+    return null
   }
 }
 

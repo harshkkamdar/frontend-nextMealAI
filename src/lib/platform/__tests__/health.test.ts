@@ -118,6 +118,22 @@ describe('health platform adapter', () => {
     expect(mocks.emit).toHaveBeenCalledWith('logs:updated')
   })
 
+  it('returns null when the health upload fails', async () => {
+    mocks.native = true
+    mocks.currentPlatform = 'ios'
+    mocks.connected = true
+    mocks.queryAggregated.mockResolvedValue({
+      aggregatedData: [{ startDate: '2026-10-20T08:00:00.000Z', value: 1 }],
+    })
+    mocks.queryWorkouts.mockResolvedValue({ workouts: [] })
+    mocks.apiFetch.mockRejectedValueOnce(new Error('Upload failed'))
+
+    await expect(syncHealth()).resolves.toBeNull()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/health/sync', expect.objectContaining({ method: 'POST' }))
+    expect(mocks.kvSet).not.toHaveBeenCalled()
+    expect(mocks.emit).not.toHaveBeenCalled()
+  })
+
   it('does not write an unfinished workout', async () => {
     mocks.native = true
     mocks.currentPlatform = 'ios'

@@ -329,7 +329,17 @@ export default function DashboardPage() {
         water={water}
         weight={{ ...weight, today }}
       />
-      <HealthConnectSheet open={connectOpen} onClose={() => setConnectOpen(false)} onConnected={() => { recheck(); refresh(); toast.success(`${health.label ?? 'Health'} connected, 30 days synced`) }} />
+      <HealthConnectSheet
+        open={connectOpen}
+        onClose={() => setConnectOpen(false)}
+        onConnected={(synced) => {
+          recheck()
+          refresh()
+          const label = health.label ?? 'Health'
+          if (synced) toast.success(`${label} connected, 30 days synced`)
+          else toast.error(`${label} connected, but the first sync failed. It tries again next time you open the app.`)
+        }}
+      />
       {unfinishedSheet}
     </div>
   )

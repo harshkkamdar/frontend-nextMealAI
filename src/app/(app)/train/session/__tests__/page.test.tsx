@@ -184,27 +184,73 @@ describe('A workout under way', () => {
     expect(screen.getByRole('button', { name: 'Set 3 62.5 kilograms, edit' })).toBeInTheDocument()
   })
 
-  it('drops the old exercise\'s last-time numbers when it is swapped', async () => {
-    // Set 1 of Row is done; last time was bodyweight × 10 on both sets.
-    mocks.getWorkoutSession.mockResolvedValue(liveSession([{
-      name: 'Row', status: 'in_progress',
-      sets: [
-        set(1, { actual_reps: 10, completed: true, completed_at: new Date().toISOString(), previous_reps: 10, previous_weight_kg: null }),
-        set(2, { previous_reps: 10, previous_weight_kg: null }),
-      ],
-    }]))
-    mocks.searchExercises.mockResolvedValue([{ id: 'x1', name: 'Wide-Grip Lat Pulldown', primary_muscles: ['lats'], equipment: 'cable', category: 'strength' }])
+  it('reports a rejected set save before Finish', async () => {
+    mocks.getWorkoutSession.mockResolvedValue(liveSession([{ name: 'Row', planned_sets: 1, sets: [set(1)] }]))
+    mocks.updateWorkoutSession.mockRejectedValueOnce(new Error('Save failed'))
     render(<WorkoutFollowPage />)
-    expect((await screen.findAllByText(/BW × 10/)).length).toBeGreaterThan(0)
+    fireEvent.click(await screen.findByRole('button', { name: 'Complete set 1' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Swap Row' }))
-    fireEvent.change(await screen.findByPlaceholderText('Search exercises…'), { target: { value: 'lat' } })
-    fireEvent.click(await screen.findByText('Wide-Grip Lat Pulldown'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't save your last set. Finish will try again.", { id: 'fiqr-set-save' },
+    ))
+  })
+
+  it('keeps the completed bench set when swapping the two remaining sets', async () => {
+    const completed = set(1, {
+      actual_reps: 10, actual_weight_kg: 60, completed: true,
+      completed_at: new Date().toISOString(), previous_reps: 10,
+    })
+    const session = liveSession([{
+      name: 'Bench Press', muscle_group: 'chest', planned_sets: 3, status: 'in_progress',
+      sets: [
+        completed,
+        set(2, { actual_reps: 8, actual_weight_kg: 55, planned_weight_kg: 60, previous_reps: 10, previous_weight_kg: 60 }),
+        set(3),
+      ],
+    }])
+    mocks.getWorkoutSession.mockResolvedValue(session)
+    mocks.searchExercises.mockResolvedValue([{ id: 'x1', name: 'Dumbbell Press', primary_muscles: ['chest'], equipment: 'dumbbell', category: 'strength' }])
+    render(<WorkoutFollowPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Swap Bench Press' }))
+    fireEvent.change(await screen.findByPlaceholderText('Search exercises…'), { target: { value: 'dumbbell' } })
+    fireEvent.click(await screen.findByText('Dumbbell Press'))
     fireEvent.click(screen.getByRole('button', { name: 'Swap' }))
 
-    // The Row card may still be fading out beside it; read the new one.
-    const card = (await screen.findByText('Wide-Grip Lat Pulldown', { selector: 'h2' })).closest('article')!
-    expect(within(card).getByText(/^Set 2 · last time/)).toHaveTextContent('Set 2 · last time —')
-    expect(within(card).queryByText(/BW × 10/)).not.toBeInTheDocument()
+    const card = await screen.findByRole('article', { name: 'Exercise 2 of 2', current: 'step', hidden: true })
+    expect(within(card).getByText('Dumbbell Press', { selector: 'h2' })).toBeInTheDocument()
+    expect(within(card).getByText(/^Set 1 · last time/)).toHaveTextContent('Set 1 · last time —')
+    expect(mocks.updateWorkoutSession).toHaveBeenCalledWith('s-old', {
+      exercises: [
+        { ...session.exercises[0], planned_sets: 1, status: 'completed', sets: [completed] },
+        {
+          ...session.exercises[0], name: 'Dumbbell Press', planned_sets: 2, status: 'pending',
+          sets: [1, 2].map((number) => set(number, { previous_reps: null, previous_weight_kg: null })),
+        },
+      ],
+    })
+  })
+
+  it('restores the exercise on screen when removal is rejected', async () => {
+    mocks.getWorkoutSession.mockResolvedValue(liveSession([
+      { name: 'Row', sets: [set(1)] },
+      { name: 'Bench Press', sets: [set(1)] },
+    ]))
+    let rejectRemove!: (error: Error) => void
+    mocks.updateWorkoutSession.mockImplementationOnce(() => new Promise((_, reject) => { rejectRemove = reject }))
+    render(<WorkoutFollowPage />)
+
+    await screen.findByRole('heading', { name: 'Row' })
+    fireEvent.click(screen.getByRole('button', { name: 'Workout options' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Row' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    const afterRemove = await screen.findByRole('article', { name: 'Exercise 1 of 1', current: 'step', hidden: true })
+    expect(within(afterRemove).getByText('Bench Press', { selector: 'h2' })).toBeInTheDocument()
+
+    await act(async () => { rejectRemove(new Error('Remove failed')) })
+    const restored = await screen.findByRole('article', { name: 'Exercise 1 of 2', current: 'step', hidden: true })
+    expect(within(restored).getByText('Row', { selector: 'h2' })).toBeInTheDocument()
+    expect(toast.error).toHaveBeenCalledWith('Failed to remove exercise')
+    expect(toast.success).not.toHaveBeenCalled()
   })
 })

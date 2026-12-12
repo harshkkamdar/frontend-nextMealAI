@@ -24,6 +24,7 @@ import { setReps, setSeconds, setWeight, stepReps, stepSeconds, stepWeight, upNe
 import { useSetGeoScreen } from '@/contexts/geo-screen-context'
 import { useUserTimezone } from '@/hooks/useUserTimezone'
 import { unlockAudio } from '@/lib/audio'
+import { OfflineError } from '@/lib/api/client'
 import { searchExercises, type ExerciseSearchResult } from '@/lib/api/exercises.api'
 import { abandonWorkoutSession, completeWorkoutSession, getWorkoutSession, updateWorkoutSession } from '@/lib/api/workout-sessions.api'
 import { haptic } from '@/lib/platform/app'
@@ -213,7 +214,12 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
         sessionRef.current = next
         setSession(next)
       } catch (error) {
-        if (!(error instanceof ApiException) || error.code !== 'STALE_SESSION') throw error
+        if (!(error instanceof ApiException) || error.code !== 'STALE_SESSION') {
+          if (!(error instanceof OfflineError)) {
+            toast.error("Couldn't save your last set. Finish will try again.", { id: 'fiqr-set-save' })
+          }
+          throw error
+        }
         const latest = error.body?.session as WorkoutSession | undefined
         if (!latest || !Array.isArray(latest.exercises)) throw error
         sessionRef.current = latest
@@ -394,16 +400,37 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
     }
   }
 
+  const saveExerciseChange = (
+    base: WorkoutSession,
+    exercises: SessionExercise[],
+    nextIndex: number,
+    successMessage: string,
+    errorMessage: string,
+  ) => {
+    const previousIndex = currentIndex
+    const next = { ...base, exercises }
+    sessionRef.current = next
+    setSession(next)
+    setCurrentIndex(nextIndex)
+    updateWorkoutSession(sessionId, { exercises })
+      .then(() => toast.success(successMessage))
+      .catch(() => {
+        if (sessionRef.current === next) {
+          sessionRef.current = base
+          setSession(base)
+          setCurrentIndex(previousIndex)
+        }
+        toast.error(errorMessage)
+      })
+  }
+
   const handleRemoveExercise = (exerciseIndex: number) => {
-    if (!session) return
-    const next = session.exercises.filter((_, index) => index !== exerciseIndex)
-    setSession({ ...session, exercises: next })
+    const base = sessionRef.current
+    if (!base) return
+    const next = base.exercises.filter((_, index) => index !== exerciseIndex)
     setRemoveConfirm(false)
     setShowMenu(false)
-    if (currentIndex >= next.length) setCurrentIndex(Math.max(0, next.length - 1))
-    updateWorkoutSession(sessionId, { exercises: next })
-      .then(() => toast.success('Exercise removed'))
-      .catch(() => toast.error('Failed to remove exercise'))
+    saveExerciseChange(base, next, Math.min(currentIndex, Math.max(0, next.length - 1)), 'Exercise removed', 'Failed to remove exercise')
   }
 
   const resetAddForm = () => {
@@ -415,7 +442,8 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
   }
 
   const handleAddExercise = () => {
-    if (!session || !addPick) return
+    const base = sessionRef.current
+    if (!base || !addPick) return
     const sets = addSets ?? 3
     const reps = addReps ?? 10
     const restSecs = addRest ?? 90
@@ -438,40 +466,65 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
         completed_at: null,
       })),
     }
-    const next = [...session.exercises, newExercise]
-    setSession({ ...session, exercises: next })
+    const next = [...base.exercises, newExercise]
     resetAddForm()
     setDirection(1)
-    setCurrentIndex(next.length - 1)
-    updateWorkoutSession(sessionId, { exercises: next })
-      .then(() => toast.success('Exercise added'))
-      .catch(() => toast.error('Failed to add exercise'))
+    saveExerciseChange(base, next, next.length - 1, 'Exercise added', 'Failed to add exercise')
   }
 
-  // The new exercise takes the slot's sets, reps and rest. Last time's numbers belong to the old exercise, so every set
-  // loses them; done sets keep what was lifted, sets still to do lose the old exercise's weights too.
   const handleSwapExercise = () => {
     const base = sessionRef.current
     const slot = base?.exercises[currentIndex]
     if (!base || !slot || !swapPick) return
+    setSwapOpen(false)
+    setSwapPick(null)
+
+    const completed = slot.sets.filter((set) => set.completed)
+    if (completed.length > 0 && completed.length === slot.sets.length) {
+      toast.error(`All sets of ${slot.name} are done. Add the new exercise instead.`)
+      return
+    }
+
+    const remaining = slot.sets.filter((set) => !set.completed)
     const swapped: SessionExercise = {
       ...slot,
       name: swapPick.name,
       muscle_group: swapPick.primary_muscles?.[0] ?? null,
       instructions: [],
-      sets: slot.sets.map((set) => {
-        const fresh = { ...set, previous_reps: null, previous_weight_kg: null }
-        return set.completed ? fresh : { ...fresh, actual_reps: null, actual_weight_kg: null, planned_weight_kg: null }
-      }),
+      sets: remaining.map((set) => ({
+        ...set,
+        previous_reps: null,
+        previous_weight_kg: null,
+        actual_reps: null,
+        actual_weight_kg: null,
+        planned_weight_kg: null,
+        ...(set.actual_seconds !== undefined ? { actual_seconds: null } : {}),
+        ...(set.previous_seconds !== undefined ? { previous_seconds: null } : {}),
+      })),
     }
     const next = [...base.exercises]
-    next[currentIndex] = swapped
-    setSession({ ...base, exercises: next })
-    setSwapOpen(false)
-    setSwapPick(null)
-    updateWorkoutSession(sessionId, { exercises: next })
-      .then(() => toast.success(`Swapped to ${swapPick.name}`))
-      .catch(() => toast.error("Couldn't save the swap. Try again."))
+    let nextIndex = currentIndex
+    if (completed.length > 0) {
+      nextIndex += 1
+      next.splice(currentIndex, 1,
+        {
+          ...slot,
+          planned_sets: completed.length,
+          status: 'completed',
+          sets: completed.map((set, index) => ({ ...set, set_number: index + 1 })),
+        },
+        {
+          ...swapped,
+          planned_sets: remaining.length,
+          status: 'pending',
+          sets: swapped.sets.map((set, index) => ({ ...set, set_number: index + 1 })),
+        },
+      )
+      setDirection(1)
+    } else {
+      next[currentIndex] = swapped
+    }
+    saveExerciseChange(base, next, nextIndex, `Swapped to ${swapPick.name}`, "Couldn't save the swap. Try again.")
   }
 
   const optionsButton = (

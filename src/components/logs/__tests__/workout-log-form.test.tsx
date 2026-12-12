@@ -17,6 +17,7 @@ vi.mock('@/lib/api/workout-sessions.api', () => ({
   },
 }))
 
+import { toast } from 'sonner'
 import { WorkoutLogForm } from '../workout-log-form'
 
 describe('freestyle workout start', () => {
@@ -37,6 +38,18 @@ describe('freestyle workout start', () => {
       day_name: 'Freestyle Workout',
       exercises: [{ name: 'Bench Press', muscle_group: 'chest', planned_sets: 4, planned_reps: 8, rest_seconds: 0 }],
     }))
+  })
+
+  it('blocks freestyle start when a named exercise has blank reps', async () => {
+    render(<WorkoutLogForm />)
+    fireEvent.change(screen.getByPlaceholderText('Search exercises'), { target: { value: 'ben' } })
+    fireEvent.click(await screen.findByText('Bench Press'))
+    fireEvent.change(screen.getByLabelText('Reps'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start session' }))
+
+    expect(toast.error).toHaveBeenCalledWith('Add sets and reps for every exercise.')
+    expect(mocks.startWithStatus).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Reps')).toHaveValue(null)
   })
 
   it('offline, the start waits on the phone and the form stays open', async () => {

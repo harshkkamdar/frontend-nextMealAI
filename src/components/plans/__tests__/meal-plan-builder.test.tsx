@@ -151,6 +151,34 @@ describe('MealPlanBuilder component', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Nutrition plan created')
   })
 
+  it('reports failed activation and opens the created nutrition plan', async () => {
+    searchFoodsMock.mockResolvedValue([
+      {
+        id: 'f',
+        name: 'Rice',
+        serving_size_g: 100,
+        macros_per_serving: { calories: 130 },
+        source: 'personal',
+        is_favorite: false,
+        use_count: 0,
+      },
+    ])
+    createPlanMock.mockResolvedValue({ id: 'plan-9' })
+    activatePlanMock.mockRejectedValue(new Error('Activation failed'))
+
+    render(<MealPlanBuilder mode="create" />)
+    await toDays('Cut')
+    fireEvent.click(screen.getByText('Add meal'))
+    fireEvent.change(await screen.findByPlaceholderText('Search foods'), { target: { value: 'ri' } })
+    await waitFor(() => screen.getByText('Rice'))
+    fireEvent.click(screen.getByText('Rice'))
+    fireEvent.click((await screen.findByRole('button', { name: 'Save plan', hidden: true })))
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/plans/view?id=plan-9'))
+    expect(activatePlanMock).toHaveBeenCalledWith('plan-9')
+    expect(toastError).toHaveBeenCalledWith("Plan created, but it couldn't be made active. Open it and tap Make this my plan.")
+    expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
   it('says in the dock when the save fails, and offers Try again', async () => {
     searchFoodsMock.mockResolvedValue([
       {

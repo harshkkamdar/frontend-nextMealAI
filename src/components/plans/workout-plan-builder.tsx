@@ -181,14 +181,12 @@ export function WorkoutPlanBuilder({ mode, initialPlan }: WorkoutPlanBuilderProp
           start_date: startDate || undefined,
           end_date: endDate || undefined,
         })
-        if (setActive) {
-          try {
-            await activatePlan(plan.id)
-          } catch {
-            // non-fatal: plan was created, just not activated
-          }
+        try {
+          if (setActive) await activatePlan(plan.id)
+          toast.success('Workout plan created')
+        } catch {
+          toast.error("Plan created, but it couldn't be made active. Open it and tap Make this my plan.")
         }
-        toast.success('Workout plan created')
         router.push(`/plans/view?id=${plan.id}`)
       } else if (initialPlan) {
         // Saving a live plan supersedes it with a new row: open that one, not the old copy.

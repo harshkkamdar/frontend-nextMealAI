@@ -51,19 +51,29 @@ export function WorkoutLogForm() {
 
   const handleStart = async () => {
     if (starting) return
-    const named = exercises.filter((e) => e.name.trim())
+    const named = []
+    for (const exercise of exercises) {
+      const name = exercise.name.trim()
+      if (!name) continue
+      const { muscle, sets, reps, rest } = exercise
+      if (sets === undefined || reps === undefined) {
+        toast.error('Add sets and reps for every exercise.')
+        return
+      }
+      // The start schema takes whole numbers, and the fields accept decimals.
+      named.push({
+        name,
+        muscle_group: muscle || undefined,
+        planned_sets: Math.round(sets),
+        planned_reps: Math.round(reps),
+        ...(rest === undefined ? {} : { rest_seconds: Math.round(rest) }),
+      })
+    }
     setStarting(true)
     try {
       const result = await startWorkoutSessionWithStatus({
         day_name: title.trim() || 'Freestyle Workout',
-        exercises: named.map((e) => ({
-          name: e.name.trim(),
-          muscle_group: e.muscle || undefined,
-          // Whole numbers: the backend's start schema takes integers only, and the fields accept decimals.
-          planned_sets: Math.round(e.sets ?? 3),
-          planned_reps: Math.round(e.reps ?? 10),
-          rest_seconds: Math.round(e.rest ?? 90),
-        })),
+        exercises: named,
       })
       // A start queued offline has no session to open yet (its pending id never loads), so the form stays.
       if (result.queued) { toast.success(OFFLINE_START); setStarting(false); return }

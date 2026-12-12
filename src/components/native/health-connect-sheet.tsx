@@ -22,7 +22,7 @@ export function HealthConnectSheet({
 }: {
   open: boolean
   onClose: () => void
-  onConnected: () => void
+  onConnected: (synced: boolean) => void
 }) {
   const [failed, setFailed] = useState(false)
   const [waiting, setWaiting] = useState(false)
@@ -32,10 +32,10 @@ export function HealthConnectSheet({
   const connect = async () => {
     setWaiting(true)
     setFailed(false)
-    const ok = await connectHealth().catch(() => false)
+    const result = await connectHealth().catch(() => null)
     setWaiting(false)
-    if (ok) {
-      onConnected()
+    if (result) {
+      onConnected(result.synced)
       onClose()
       return
     }

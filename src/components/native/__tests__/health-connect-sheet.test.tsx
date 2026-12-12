@@ -16,10 +16,10 @@ vi.mock('@/lib/platform/health', () => ({
 import { HealthConnectSheet } from '@/components/native/health-connect-sheet'
 
 describe('HealthConnectSheet', () => {
-  it('uses the platform label and connects once on Continue', async () => {
+  it('uses the platform label and reports a connected account with a failed first sync', async () => {
     const onClose = vi.fn()
     const onConnected = vi.fn()
-    mocks.connectHealth.mockResolvedValue(true)
+    mocks.connectHealth.mockResolvedValue({ synced: false })
     render(<HealthConnectSheet open onClose={onClose} onConnected={onConnected} />)
 
     expect(screen.getByRole('heading', { name: 'Connect Apple Health' })).toBeInTheDocument()
@@ -27,6 +27,7 @@ describe('HealthConnectSheet', () => {
 
     await waitFor(() => expect(mocks.connectHealth).toHaveBeenCalledTimes(1))
     expect(onConnected).toHaveBeenCalledTimes(1)
+    expect(onConnected).toHaveBeenCalledWith(false)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
