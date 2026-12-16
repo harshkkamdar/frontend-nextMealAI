@@ -56,6 +56,28 @@ describe('Log food: saved meals', () => {
     expect(mocks.back).toHaveBeenCalled()
   })
 
+  it('reports a partial meal with both counts instead of a success toast', async () => {
+    backend(() => Promise.resolve({ success: true, logged: 1, total: 2 }))
+    render(<FoodLogForm />)
+    fireEvent.click((await meals()).getByRole('button', { name: 'Log Weekday breakfast' }))
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("Logged 1 of 2 items. 1 couldn't be logged."))
+    expect(mocks.success).not.toHaveBeenCalled()
+  })
+
+  it('renames a saved meal inline through the favourites PATCH', async () => {
+    backend(() => Promise.reject(new Error('Unexpected log')))
+    render(<FoodLogForm />)
+    const list = await meals()
+    fireEvent.click(list.getByRole('button', { name: 'Rename' }))
+    const field = list.getByRole('textbox', { name: 'Meal name' })
+    expect(field).toHaveValue('Weekday breakfast')
+    fireEvent.change(field, { target: { value: '  Weekend breakfast  ' } })
+    mocks.apiFetch.mockResolvedValueOnce({ ...FAVOURITE, name: 'Weekend breakfast' })
+    fireEvent.click(list.getByRole('button', { name: 'Save' }))
+    expect(await list.findByRole('button', { name: 'Log Weekend breakfast' })).toBeInTheDocument()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/favourites/fav-1', { method: 'PATCH', body: { name: 'Weekend breakfast' } })
+  })
+
   it('a plate still being built stays on screen', async () => {
     backend(() => Promise.resolve({ success: true, favourite: 'Weekday breakfast', logged: 2, total: 2, target_date: '2026-11-16', items: [] }))
     render(<FoodLogForm />)
@@ -63,6 +85,13 @@ describe('Log food: saved meals', () => {
     fireEvent.click((await meals()).getByRole('button', { name: 'Log Weekday breakfast' }))
     await waitFor(() => expect(mocks.success).toHaveBeenCalled())
     expect(mocks.back).not.toHaveBeenCalled()
+  })
+
+  it('hides refusal codes when the meal cannot be logged', async () => {
+    backend(() => Promise.reject(new ApiException(400, 'Bad Request', 'NOTHING_LOGGED', 'UNKNOWN_FOOD')))
+    render(<FoodLogForm />)
+    fireEvent.click((await meals()).getByRole('button', { name: 'Log Weekday breakfast' }))
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("Couldn't log that meal. Try again."))
   })
 
   it('logging nothing shows the backend reason', async () => {

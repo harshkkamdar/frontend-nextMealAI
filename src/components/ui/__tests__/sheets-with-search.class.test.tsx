@@ -53,6 +53,18 @@ it('gives each search sheet a fixed height before the iPhone keyboard opens', ()
   expect(contentSized.sort()).toEqual(contentSizedAllowList)
 })
 
+it.each([
+  ['chat/report-sheet.tsx', 'shrink-0 overflow-hidden'],
+  ['dashboard/quick-log-sheet.tsx', 'shrink-0"><WeightTrend'],
+  ['logs/food-item-sheet.tsx', 'shrink-0 grid-cols-4'],
+])('keeps %s fixed and its expanding content scrollable above the keyboard', (file, group) => {
+  const source = readFileSync(join('src/components', file), 'utf8')
+  const sheet = source.match(/<BottomSheet\b[^>]*>/g)?.find((tag) => !tag.includes('open={false}'))
+  expect(sheet).toContain('h-[calc(92vh-var(--nav-clearance)-var(--safe-top))]')
+  expect(source).toContain('min-h-0 flex-1 overflow-y-auto')
+  expect(source).toContain(group)
+})
+
 it('keeps builder results from shrinking inside the scrollable sheet', () => {
   const source = readFileSync('src/components/plans/search-sheet.tsx', 'utf8')
   expect(source).toMatch(/<div\b(?=[^>]*aria-live="polite")[^>]*className="[^"]*\bshrink-0\b/)

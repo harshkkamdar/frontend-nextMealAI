@@ -115,6 +115,13 @@ describe('FoodLogForm', () => {
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('Greek yoghurt'), expect.stringContaining('Banana')])
   })
 
+  it('links to Your foods beside Recent and favourites', async () => {
+    render(<FoodLogForm />)
+    await screen.findAllByTestId('personal-food-row')
+    const heading = screen.getByRole('heading', { name: 'Recent and favourites' })
+    expect(within(heading.parentElement!).getByRole('link', { name: 'Your foods' })).toHaveAttribute('href', '/foods')
+  })
+
   it('ticks the recent food added, announces it, and lets the tick add another serving', async () => {
     render(<FoodLogForm />)
     fireEvent.click(await screen.findByRole('button', { name: 'Add Banana to your plate' }))

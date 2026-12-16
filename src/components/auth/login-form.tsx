@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { friendlyError } from '@/components/shared/friendly-error'
 import { OnboardingStep } from '@/components/onboarding/onboarding-step'
 import { FormNotice } from '@/components/auth/form-notice'
 import { TextField } from '@/components/ui/fiqr/text-field'
@@ -45,7 +46,7 @@ export function LoginForm() {
       leaveOnboarding(() => router.push('/dashboard'))
     } catch (error) {
       void haptic('warning')
-      setFailure((f) => ({ message: error instanceof Error ? error.message : "That didn't work. Check your connection and try again.", attempt: (f?.attempt ?? 0) + 1 }))
+      setFailure((f) => ({ message: friendlyError(error, "Couldn't sign you in. Check your connection and try again."), attempt: (f?.attempt ?? 0) + 1 }))
     } finally {
       setIsLoading(false)
     }

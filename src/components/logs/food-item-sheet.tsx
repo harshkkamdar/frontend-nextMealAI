@@ -116,7 +116,7 @@ export function FoodItemSheet({ food, onClose, onAdd, onLogNow }: {
   const amountLabel = portionText(servings, grams)
 
   return (
-    <BottomSheet open={!!food} onClose={onClose} ariaLabel={shown.name}>
+    <BottomSheet open={!!food} onClose={onClose} ariaLabel={shown.name} className="h-[calc(92vh-var(--nav-clearance)-var(--safe-top))]">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-2" data-testid="food-item-sheet">
         <h2 className="line-clamp-2 text-headline text-ink">{shown.name}</h2>
         <p className="mt-0.5 truncate text-caption text-ink-65">{source} · 1 serving is {serving} g{shown.brand ? ` · ${shown.brand}` : ''}</p>
@@ -126,7 +126,7 @@ export function FoodItemSheet({ food, onClose, onAdd, onLogNow }: {
         </div>
         <MacroDots macros={macros} className="mt-1" />
 
-        <div className="mt-4 flex items-center justify-center gap-1">
+        <div className="mt-4 flex shrink-0 items-center justify-center gap-1">
           <button type="button" aria-label="Fewer servings" disabled={servings <= 0.5} onClick={() => stepServings(-1)} className="grid size-11 shrink-0 place-items-center rounded-full bg-ink-06 text-ink transition-transform active:scale-[.92] disabled:opacity-40">
             <Minus aria-hidden="true" className="size-4" />
           </button>
@@ -152,7 +152,7 @@ export function FoodItemSheet({ food, onClose, onAdd, onLogNow }: {
             <Plus aria-hidden="true" className="size-4" />
           </button>
         </div>
-        <label className={cn('mt-2 flex h-11 w-full items-center gap-1 rounded-full bg-[var(--surface-card)] pl-3 pr-4 shadow-[0_0_0_1px_rgba(17,28,53,.1)] focus-within:shadow-[0_0_0_1.5px_var(--color-ink)]')}>
+        <label className={cn('mt-2 flex h-11 w-full shrink-0 items-center gap-1 rounded-full bg-[var(--surface-card)] pl-3 pr-4 shadow-[0_0_0_1px_rgba(17,28,53,.1)] focus-within:shadow-[0_0_0_1.5px_var(--color-ink)]')}>
           <input
             type="number"
             inputMode="decimal"
@@ -171,7 +171,7 @@ export function FoodItemSheet({ food, onClose, onAdd, onLogNow }: {
         </label>
 
         {editing ? (
-          <div className="mt-4 grid grid-cols-4 gap-2">
+          <div className="mt-4 grid shrink-0 grid-cols-4 gap-2">
             {(['calories', 'protein', 'carbs', 'fat'] as const).map((key) => (
               <label key={key} className="rounded-[14px] bg-ink-04 px-2 pb-0.5 pt-2 text-center focus-within:outline focus-within:outline-[1.5px] focus-within:outline-ink">
                 <span className="block text-label text-ink-65">{key === 'calories' ? 'kcal' : `${key.charAt(0).toUpperCase()}${key.slice(1)}, g`}</span>

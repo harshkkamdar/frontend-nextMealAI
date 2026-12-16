@@ -177,6 +177,18 @@ describe('check-in states', () => {
     expect(mocks.emit).toHaveBeenCalledWith('plans:updated')
   })
 
+  it.each(['Keep current targets', 'Apply new targets'])('disables both decisions while %s is pending', (decision) => {
+    mocks.applyCheckIn.mockReturnValueOnce(new Promise(() => {}))
+    renderStatus(baseStatus)
+    const keep = screen.getByRole('button', { name: 'Keep current targets' })
+    const apply = screen.getByRole('button', { name: 'Apply new targets' })
+    fireEvent.click(screen.getByRole('button', { name: decision }))
+    expect(keep).toBeDisabled()
+    expect(apply).toBeDisabled()
+    fireEvent.click(decision === 'Keep current targets' ? apply : keep)
+    expect(mocks.applyCheckIn).toHaveBeenCalledTimes(1)
+  })
+
   const midWeek: CheckInStatus = {
     ...baseStatus,
     state: 'mid_week',

@@ -40,7 +40,7 @@ export const useOfflineQueue = create<OfflineQueueState>()(
             : item
         )),
       })),
-      clearDead: () => set({ dead: [] }),
+      clearDead: () => set((state) => ({ dead: state.dead.filter((item) => !belongsToAccount(item)) })),
       clear: () => set({ items: [], dead: [] }),
     }),
     {
@@ -51,7 +51,16 @@ export const useOfflineQueue = create<OfflineQueueState>()(
   ),
 )
 
-export const pendingCount = (state: OfflineQueueState): number => state.items.length
+// Legacy items have no owner and are eligible for replay on the current account.
+export function belongsToAccount(item: QueueItem, ownerId = useAuthStore.getState().user?.id): boolean {
+  return item.ownerId === undefined || item.ownerId === ownerId
+}
+
+export const pendingCount = (state: OfflineQueueState, ownerId?: string): number =>
+  state.items.filter((item) => belongsToAccount(item, ownerId)).length
+
+export const deadCount = (state: OfflineQueueState, ownerId?: string): number =>
+  state.dead.filter((item) => belongsToAccount(item, ownerId)).length
 
 export function enqueueWithId(input: NewQueueItem, id: string): QueueItem {
   const item: QueueItem = {

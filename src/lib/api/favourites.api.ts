@@ -35,6 +35,10 @@ export async function createFavourite(body: {
   return apiFetch<Favourite>('/v1/favourites', { method: 'POST', body })
 }
 
+export async function renameFavourite(id: string, name: string): Promise<void> {
+  await apiFetch(`/v1/favourites/${id}`, { method: 'PATCH', body: { name } })
+}
+
 export async function deleteFavourite(id: string): Promise<void> {
   await apiFetch(`/v1/favourites/${id}`, { method: 'DELETE' })
 }

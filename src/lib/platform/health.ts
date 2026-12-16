@@ -29,6 +29,13 @@ export async function isHealthConnected(): Promise<boolean> {
   return (await kvGet(connectedKey())) === '1'
 }
 
+// The native sheet forwards only a boolean. Keep the empty result distinct from a failed sync.
+let emptyFirstSyncFor: string | null = null
+
+export function firstHealthSyncWasEmpty(): boolean {
+  return emptyFirstSyncFor === connectedKey()
+}
+
 export async function connectHealth(): Promise<{ synced: boolean } | null> {
   if (!isNative()) return null
   try {
@@ -46,8 +53,11 @@ export async function connectHealth(): Promise<{ synced: boolean } | null> {
     })
     const connected = platform() === 'ios' || (platform() === 'android' && result.permissions.READ_STEPS === true)
     if (!connected) return null
-    await kvSet(connectedKey(), '1')
-    return { synced: (await syncHealth(30)) !== null }
+    const key = connectedKey()
+    await kvSet(key, '1')
+    const imported = await syncHealth(30)
+    emptyFirstSyncFor = imported === 0 ? key : null
+    return { synced: imported !== null && imported > 0 }
   } catch {
     return null
   }

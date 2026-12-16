@@ -243,8 +243,8 @@ function WeightSheet({ history, onDone }: { history: WeightHistory; onDone: () =
         </div>
         {delta ? <span className={cn('shrink-0 rounded-full px-3 py-1.5 text-[12px] font-bold', down ? 'bg-macro-teal text-card' : 'bg-ink-06 text-ink')}>{delta} this week</span> : null}
       </div>
-      <WeightTrend series={series.slice(-14)} />
-      <div className={cn('flex h-field items-center gap-2 rounded-[20px] bg-card px-2 outline outline-1 -outline-offset-1', bad ? 'outline-accent' : 'outline-ink-10')}>
+      <div className="shrink-0"><WeightTrend series={series.slice(-14)} /></div>
+      <div className={cn('flex h-field shrink-0 items-center gap-2 rounded-[20px] bg-card px-2 outline outline-1 -outline-offset-1', bad ? 'outline-accent' : 'outline-ink-10')}>
         <button type="button" aria-label="Down 0.1 kg" onClick={() => nudge(-0.1)} className="grid size-11 shrink-0 place-items-center rounded-full bg-ink-06 text-ink active:scale-[.94]"><MinusLine className="size-5" /></button>
         <input
           inputMode="decimal"
@@ -282,8 +282,8 @@ export function QuickLogSheet({ type, onDone, onClose, water, weight }: {
   const [shown, setShown] = useState(type)
   if (type !== null && type !== shown) setShown(type)
   return (
-    <BottomSheet open={type !== null} onClose={onClose} ariaLabel={shown ? `Log ${shown}` : 'Quick log'}>
-      <div className="flex flex-col gap-4 px-5 pb-5 pt-2">
+    <BottomSheet open={type !== null} onClose={onClose} ariaLabel={shown ? `Log ${shown}` : 'Quick log'} className={shown === 'weight' ? 'h-[calc(92vh-var(--nav-clearance)-var(--safe-top))]' : undefined}>
+      <div className={cn('flex flex-col gap-4 px-5 pb-5 pt-2', shown === 'weight' && 'min-h-0 flex-1 overflow-y-auto')}>
         {shown === 'water' ? <WaterSheet today={water} onDone={onDone} /> : null}
         {shown === 'mood' || shown === 'energy' ? <MoodEnergySheet type={shown} onDone={onDone} /> : null}
         {shown === 'sleep' ? <SleepSheet onDone={onDone} /> : null}

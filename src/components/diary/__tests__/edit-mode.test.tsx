@@ -36,6 +36,18 @@ describe('FoodSearchSheet edit mode (FB-R5-03)', () => {
     user_food_id: 'food-1',
   })
 
+  it('patches the edited food name without rewriting the amount', async () => {
+    const row = stored(baseLog)
+    render(<FoodSearchSheet isOpen mode="edit" existingLog={baseLog}
+      mealType="Breakfast" onClose={() => {}} onFoodLogged={() => {}} />)
+    const field = screen.getByRole('textbox', { name: 'Food name' })
+    expect(field).toHaveValue('Yopro vanilla yogurt')
+    fireEvent.change(field, { target: { value: '  Vanilla yoghurt  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updateLog).toHaveBeenCalledWith(row.id, { food_name: 'Vanilla yoghurt', meal_type: 'breakfast' }))
+    expect(row.payload).toMatchObject({ food_name: 'Vanilla yoghurt', quantity_g: 350 })
+  })
+
   it('opens in servings mode when log was logged as a serving', () => {
     render(
       <FoodSearchSheet isOpen mode="edit" existingLog={baseLog}

@@ -79,7 +79,7 @@ export async function subscribe(option: SubscriptionOption): Promise<boolean> {
       productType: PURCHASE_TYPE.SUBS,
       autoAcknowledgePurchases: true,
     })
-    return isSubscribed()
+    return isSubscribed({ allowCached: false })
   } catch {
     return false
   }
@@ -138,12 +138,13 @@ export async function getActiveSubscription(): Promise<ActiveSubscription | null
   }
 }
 
-export async function isSubscribed(): Promise<boolean> {
+export async function isSubscribed({ allowCached = true } = {}): Promise<boolean> {
   if (!isNative()) return false
   let subscribed: boolean
   try {
     subscribed = (await activePurchase()) !== undefined
   } catch {
+    if (!allowCached) return false
     try {
       return (await kvGet('fiqr:subscribed')) === '1'
     } catch {

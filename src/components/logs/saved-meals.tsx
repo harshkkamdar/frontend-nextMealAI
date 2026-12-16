@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { deleteFavourite, getFavourites, logFavouriteWithStatus, type Favourite } from '@/lib/api/favourites.api'
+import { deleteFavourite, getFavourites, logFavouriteWithStatus, renameFavourite, type Favourite } from '@/lib/api/favourites.api'
 import { haptic } from '@/lib/platform/app'
-import { ApiException } from '@/types/api.types'
+import { friendlyError } from '@/components/shared/friendly-error'
 import { toastLogged } from './diet-warning'
 import { LIST, SectionTitle } from './log-ui'
 
@@ -22,6 +22,8 @@ export function SavedMeals({ meal, logDate, onLogged, className }: {
 }) {
   const [favourites, setFavourites] = useState<Favourite[]>([])
   const [logging, setLogging] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
+  const [renaming, setRenaming] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
 
   useEffect(() => {
@@ -34,15 +36,34 @@ export function SavedMeals({ meal, logDate, onLogged, className }: {
     setLogging(f.id)
     try {
       const result = await logFavouriteWithStatus(f.id, { target_date: logDate, target_meal_type: meal.toLowerCase() })
-      void haptic('success')
-      if (result.queued) toast.success(`Logged ${f.name}. Saved on your phone, syncs when you're back online`)
-      else toastLogged(`Logged ${f.name}, ${result.data.logged} item${result.data.logged === 1 ? '' : 's'}`, [result.data.diet_warning])
+      if (!result.queued && result.data.logged < result.data.total) {
+        const { logged, total } = result.data
+        toast.error(`Logged ${logged} of ${total} items. ${total - logged} couldn't be logged.`)
+      } else {
+        void haptic('success')
+        if (result.queued) toast.success(`Logged ${f.name}. Saved on your phone, syncs when you're back online`)
+        else toastLogged(`Logged ${f.name}, ${result.data.logged} item${result.data.logged === 1 ? '' : 's'}`, [result.data.diet_warning])
+      }
       onLogged()
     } catch (error) {
-      // Nothing logged (every item refused) is a 400 with the reason.
-      toast.error(error instanceof ApiException && error.statusCode < 500 && error.details ? error.details : 'Failed to log meal')
+      toast.error(friendlyError(error, "Couldn't log that meal. Try again."))
     } finally {
       setLogging(null)
+    }
+  }
+
+  const rename = async () => {
+    if (!editing || !editing.name.trim() || renaming) return
+    const name = editing.name.trim()
+    setRenaming(true)
+    try {
+      await renameFavourite(editing.id, name)
+      setFavourites((current) => current.map((f) => f.id === editing.id ? { ...f, name } : f))
+      setEditing(null)
+    } catch {
+      toast.error("Couldn't rename that meal. Try again.")
+    } finally {
+      setRenaming(false)
     }
   }
 
@@ -66,7 +87,23 @@ export function SavedMeals({ meal, logDate, onLogged, className }: {
     <section className={className} aria-label="Meals">
       <SectionTitle>Meals</SectionTitle>
       <ul className={LIST}>
-        {shown.map((f) => (
+        {shown.map((f) => editing?.id === f.id ? (
+          <li key={f.id} className="border-b border-ink-06 last:border-b-0">
+            <form className="flex min-h-row items-center gap-2 px-3" onSubmit={(event) => { event.preventDefault(); void rename() }}>
+              <input
+                aria-label="Meal name"
+                maxLength={60}
+                autoFocus
+                value={editing.name}
+                disabled={renaming}
+                onChange={(event) => setEditing({ id: f.id, name: event.target.value })}
+                className="h-11 min-w-0 flex-1 rounded-[15px] border border-ink-12 bg-cream px-3 text-[16px] text-ink"
+              />
+              <button type="submit" disabled={renaming || !editing.name.trim()} className="min-h-11 min-w-11 text-[15px] font-semibold text-ink">Save</button>
+              <button type="button" disabled={renaming} onClick={() => setEditing(null)} className="min-h-11 text-[15px] font-semibold text-ink-65">Cancel</button>
+            </form>
+          </li>
+        ) : (
           <li key={f.id} className="flex min-h-row items-center border-b border-ink-06 last:border-b-0">
             <button
               type="button"
@@ -86,6 +123,14 @@ export function SavedMeals({ meal, logDate, onLogged, className }: {
                 <Plus aria-hidden="true" className="size-4" />
                 {logging === f.id ? 'Logging…' : 'Log'}
               </span>
+            </button>
+            <button
+              type="button"
+              disabled={renaming || logging !== null}
+              onClick={() => { setConfirmRemove(null); setEditing({ id: f.id, name: f.name }) }}
+              className="min-h-11 shrink-0 pl-2 text-[15px] font-semibold text-ink"
+            >
+              Rename
             </button>
             {confirmRemove === f.id ? (
               <button type="button" onClick={() => void remove(f)} aria-label={`Confirm remove ${f.name}`} className="h-11 shrink-0 rounded-full px-3 text-caption font-semibold text-ink">Remove?</button>

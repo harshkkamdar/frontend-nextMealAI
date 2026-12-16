@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { Busy, Dock, DockSpacer, INK_BUTTON, ORANGE_BUTTON, SOFT_BUTTON, TextButton } from '@/components/plans/spatial-parts'
+import { Busy, Dock, DockSpacer, INK_BUTTON, ORANGE_BUTTON, SOFT_BUTTON } from '@/components/plans/spatial-parts'
 import { applyCheckIn, type CheckInStatus } from '@/lib/api/check-in.api'
 import { useOnline } from '@/lib/platform/network'
 import { syncBus } from '@/lib/sync/sync-bus'
@@ -53,6 +53,7 @@ export function CheckInDue({ status, today, refetch, onApplied, onDone, source, 
   const online = useOnline()
   const [submitting, setSubmitting] = useState(false)
   const [keeping, setKeeping] = useState(false)
+  const busy = submitting || keeping
   const [failed, setFailed] = useState(false)
   const [outcome, setOutcome] = useState<{ saved: DayTargets | null } | null>(null)
   const [showNew, setShowNew] = useState(true)
@@ -64,7 +65,7 @@ export function CheckInDue({ status, today, refetch, onApplied, onDone, source, 
   const next = outcome ? outcome.saved : proposed
 
   const handleApply = async () => {
-    if (submitting || outcome || !proposal) return
+    if (busy || outcome || !proposal) return
     setSubmitting(true)
     setFailed(false)
     try {
@@ -84,7 +85,7 @@ export function CheckInDue({ status, today, refetch, onApplied, onDone, source, 
 
   // Keeping is a decision too: it records this week's check-in, so the review doesn't come back until the next one.
   const keep = async () => {
-    if (keeping || submitting) return
+    if (busy || outcome) return
     setKeeping(true)
     try {
       await applyCheckIn(status.week.end, false)
@@ -143,11 +144,11 @@ export function CheckInDue({ status, today, refetch, onApplied, onDone, source, 
           <div inert={!!outcome} className={`col-start-1 row-start-1 transition-opacity duration-200 ease-out ${outcome ? 'opacity-0' : ''}`}>
             {!changes ? (
               // A hold changes nothing, so keeping records nothing: Apply is never called for it.
-              <button type="button" onClick={() => void keep()} disabled={keeping} aria-busy={keeping || undefined} className={INK_BUTTON}>{keeping ? <Busy>Saving</Busy> : 'Keep my targets'}</button>
+              <button type="button" onClick={() => void keep()} disabled={busy} aria-busy={keeping || undefined} className={INK_BUTTON}>{keeping ? <Busy>Saving</Busy> : 'Keep my targets'}</button>
             ) : !online ? (
               <button type="button" disabled className={SOFT_BUTTON}>Apply when you&apos;re back online</button>
             ) : (
-              <button type="button" aria-busy={submitting || undefined} disabled={submitting} onClick={() => void handleApply()} className={ORANGE_BUTTON}>
+              <button type="button" aria-busy={submitting || undefined} disabled={busy} onClick={() => void handleApply()} className={ORANGE_BUTTON}>
                 {submitting || outcome ? <Busy>Updating your targets</Busy> : failed ? 'Try again' : 'Apply new targets'}
               </button>
             )}
@@ -157,7 +158,11 @@ export function CheckInDue({ status, today, refetch, onApplied, onDone, source, 
           </div>
         </div>
         {/* A proposal can be turned down: Keep records the check-in without changing anything. */}
-        {changes && !outcome ? <TextButton onClick={() => void keep()}>{keeping ? 'Saving…' : 'Keep current targets'}</TextButton> : null}
+        {changes && !outcome ? (
+          <button type="button" disabled={busy} onClick={() => void keep()} className="mx-auto flex min-h-11 items-center justify-center px-3.5 text-body-sm font-semibold text-ink-65 transition-transform active:scale-[.97]">
+            {keeping ? 'Saving…' : 'Keep current targets'}
+          </button>
+        ) : null}
       </Dock>
     </div>
   )

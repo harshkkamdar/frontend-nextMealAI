@@ -30,7 +30,7 @@ export function ReportSheet({
   messageId?: string
 }) {
   return (
-    <BottomSheet open={open} onClose={onClose} ariaLabel="Report this reply">
+    <BottomSheet open={open} onClose={onClose} ariaLabel="Report this reply" className="h-[calc(92vh-var(--nav-clearance)-var(--safe-top))]">
       {open ? (
         <ReportForm onClose={onClose} sessionId={sessionId} messageId={messageId} />
       ) : null}
@@ -76,10 +76,10 @@ function ReportForm({
   }
 
   return (
-    <div className="flex min-h-0 flex-col overflow-y-auto px-5 pb-5 pt-2">
+    <div className="flex flex-col min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-2">
       <h2 className="text-headline text-ink">Report this reply</h2>
       <p className="mt-0.5 text-caption leading-[1.4] text-ink-65">Tell us what was wrong. It helps Geo get better.</p>
-      <div className="mt-4 overflow-hidden rounded-[16px] bg-card shadow-[var(--shadow-card)]">
+      <div className="mt-4 shrink-0 overflow-hidden rounded-[16px] bg-card shadow-[var(--shadow-card)]">
         {REASONS.map((option) => {
           const selected = reason === option.value
           return (
@@ -104,7 +104,7 @@ function ReportForm({
         onChange={(event) => setNote(event.target.value)}
         placeholder="Anything else? (optional)"
         aria-label="What went wrong (optional)"
-        className="mt-3 min-h-24 w-full resize-none rounded-[16px] bg-card p-4 text-[16px] leading-[1.45] text-ink shadow-[var(--shadow-card)] outline-none placeholder:text-ink-65 focus:outline focus:outline-[1.5px] focus:outline-ink"
+        className="mt-3 shrink-0 min-h-24 w-full resize-none rounded-[16px] bg-card p-4 text-[16px] leading-[1.45] text-ink shadow-[var(--shadow-card)] outline-none placeholder:text-ink-65 focus:outline focus:outline-[1.5px] focus:outline-ink"
       />
       {failed ? (
         <p role="alert" className="mt-3 px-1 text-caption leading-[1.4] text-ink">That didn&apos;t send. Check your connection and try again.</p>
@@ -112,7 +112,7 @@ function ReportForm({
       <PrimaryButton type="button" disabled={!reason || sending} onClick={handleSend} className={failed ? 'mt-3 justify-center' : 'mt-5 justify-center'}>
         {sending ? 'Sending' : failed ? 'Try again' : 'Send report'}
       </PrimaryButton>
-      <button type="button" onClick={onClose} className="mt-1 h-11 w-full text-[16px] font-semibold text-ink-65">
+      <button type="button" onClick={onClose} className="mt-1 h-11 shrink-0 w-full text-[16px] font-semibold text-ink-65">
         Cancel
       </button>
     </div>

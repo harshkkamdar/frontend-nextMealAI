@@ -467,7 +467,7 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
   }
 
   const handleSaveEdit = async () => {
-    if (!existingLog || !selectedFood) return
+    if (!existingLog || !selectedFood?.name.trim()) return
     setSaving(true)
     const quantity = inputMode === 'servings'
       ? Math.round((selectedFood.serving_size_g || 100) * servings)
@@ -492,6 +492,8 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
         : inputMode === 'servings'
           ? { quantity_g: quantity, servings, est_macros: macros, meal_type }
           : { quantity_g: quantity, servings: null, serving_label: null, est_macros: macros, meal_type }
+    const name = selectedFood.name.trim()
+    if (name !== (existingLog.payload as FoodPayload).food_name) updated.food_name = name
     try {
       await updateLog(existingLog.id, updated)
       onLogUpdated?.(existingLog.id, { ...(existingLog.payload as FoodPayload), ...updated } as FoodPayload)
@@ -588,11 +590,7 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
   // Edit mode names the serving under the number ("bowl"), as the mock does.
   const servingUnit = mode === 'edit' ? ((existingLog?.payload as FoodPayload | undefined)?.serving_label?.trim() || null) : null
 
-  const title = mode === 'edit'
-    ? `Edit ${(existingLog?.payload as FoodPayload | undefined)?.food_name ?? 'food'}`
-    : pending.length > 0
-      ? `${mealType} · ${pending.length} in meal`
-      : `Add to ${mealType}`
+  const title = pending.length > 0 ? `${mealType} · ${pending.length} in meal` : `Add to ${mealType}`
   const amountInvalid = inputMode === 'grams' && !grams
   const stepButton = 'grid size-14 shrink-0 place-items-center rounded-full bg-card text-ink shadow-[var(--shadow-card)] transition-transform active:scale-[.94]'
   const numberInput = 'h-16 w-28 rounded-[18px] bg-card px-3 text-center text-[28px] font-bold text-ink shadow-[var(--shadow-card)] outline-none tabular-nums focus-visible:outline focus-visible:outline-[1.5px] focus-visible:outline-ink [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none'
@@ -610,7 +608,16 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
         <div className={cn('flex justify-between gap-3 px-5 pb-3 pt-1', mode === 'edit' ? 'items-start' : 'items-center')}>
           {mode === 'edit' ? (
             <div className="min-w-0 flex-1">
-              <h2 id="food-sheet-title" className="line-clamp-2 text-headline font-bold leading-tight text-ink [overflow-wrap:anywhere]">{title}</h2>
+              <h2 id="food-sheet-title" className="flex items-center gap-2 text-headline font-bold leading-tight text-ink">
+                Edit
+                <input
+                  aria-label="Food name"
+                  value={selectedFood?.name ?? ''}
+                  disabled={saving}
+                  onChange={(event) => selectedFood && setSelectedFood({ ...selectedFood, name: event.target.value })}
+                  className="h-11 min-w-0 flex-1 rounded-[15px] border border-ink-12 bg-card px-3"
+                />
+              </h2>
               {editSubtitle ? <p className="mt-0.5 text-caption text-ink-65">{editSubtitle}</p> : null}
             </div>
           ) : (
@@ -738,7 +745,7 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
             <div className="px-5 pb-5 pt-3">
               {mode === 'edit' ? (
                 <div className="space-y-1">
-                  <PrimaryButton onClick={handleSaveEdit} disabled={saving || !selectedFood} aria-busy={saving} className="justify-center">
+                  <PrimaryButton onClick={handleSaveEdit} disabled={saving || !selectedFood?.name.trim()} aria-busy={saving} className="justify-center">
                     {saving ? 'Saving…' : 'Save'}
                   </PrimaryButton>
                   {onRequestCopy && existingLog ? (

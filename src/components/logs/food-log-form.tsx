@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type SVGProps } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Camera, Check, ChevronDown, Plus, ScrollText } from 'lucide-react'
@@ -285,7 +286,12 @@ export function FoodLogForm() {
             <FoodList title="Your foods" foods={personalFoods.map(asResult)} onPick={setPicked} onAdd={quickAdd} isAdded={isAdded} personal className="mt-5" />
           </>
         ) : !showResults ? (
-          <FoodList title="Recent and favourites" foods={usual.map(asResult)} onPick={setPicked} onAdd={quickAdd} isAdded={isAdded} personal />
+          <>
+            <SectionTitle action={<Link href="/foods" className="-my-3 flex min-h-11 items-center text-[15px] font-semibold text-ink">Your foods</Link>}>
+              Recent and favourites
+            </SectionTitle>
+            <FoodList foods={usual.map(asResult)} onPick={setPicked} onAdd={quickAdd} isAdded={isAdded} personal />
+          </>
         ) : searching ? (
           <RowsSkeleton rows={5} label="Searching" />
         ) : searchFailed ? (

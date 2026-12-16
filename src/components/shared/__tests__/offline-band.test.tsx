@@ -7,6 +7,7 @@ vi.mock('@/lib/offline/sync', () => ({ drainQueue: vi.fn() }))
 vi.mock('sonner', () => ({ toast: mocks.toast }))
 
 import type { QueueItem } from '@/types/offline.types'
+import { useAuthStore } from '@/stores/auth.store'
 import { OfflineBand } from '@/components/shared/offline-band'
 import { moveToDead, useOfflineQueue } from '@/lib/offline/queue.store'
 
@@ -14,6 +15,7 @@ const item = (id: string): QueueItem => ({ id, kind: 'food_log', method: 'POST',
 
 beforeEach(() => {
   mocks.online = true
+  useAuthStore.setState({ user: null })
   mocks.toast.mockReset()
   useOfflineQueue.setState({ items: [], dead: [] })
 })
@@ -45,6 +47,23 @@ describe('OfflineBand (status capsule)', () => {
     act(() => moveToDead('a'))
     act(() => useOfflineQueue.setState({ items: [] }))
     expect(mocks.toast).toHaveBeenCalledWith('1 change synced', { id: 'fiqr-synced' })
+  })
+
+  it('scopes waiting, failed and dismissed changes to the account, including legacy items', () => {
+    useAuthStore.setState({ user: { id: 'a', email: 'a@example.com' } })
+    const other = { ...item('other'), ownerId: 'a' }
+    useOfflineQueue.setState({
+      items: [{ ...item('waiting'), ownerId: 'a' }],
+      dead: [other, { ...item('mine'), ownerId: 'b' }, item('legacy')],
+    })
+    render(<OfflineBand />)
+    expect(screen.getByRole('status')).toHaveTextContent('1 change waiting to sync')
+    act(() => useAuthStore.setState({ user: { id: 'b', email: 'b@example.com' } }))
+    expect(screen.getByRole('status')).toHaveTextContent("2 changes couldn't be saved")
+    expect(mocks.toast).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(useOfflineQueue.getState().dead).toEqual([other])
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('shows dead changes when online and dismisses them', () => {

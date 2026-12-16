@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { PushedHeader } from '@/components/layout/screen-header'
@@ -20,13 +20,14 @@ import { getPlans } from '@/lib/api/plans.api'
 import { getProfile, updateProfile } from '@/lib/api/profile.api'
 import { getSettings, updateSettings } from '@/lib/api/settings.api'
 import { isNative } from '@/lib/platform'
+import { registerPush } from '@/lib/platform/notifications'
 import { disconnectHealth, healthLabel, isHealthConnected, lastHealthSync } from '@/lib/platform/health'
 import { isSubscribed, manageSubscription, restorePurchases } from '@/lib/platform/purchases'
 import { effectiveTargets } from '@/lib/tdee'
 import { useAuthStore } from '@/stores/auth.store'
 import type { MealPlan } from '@/types/plans.types'
 import type { Profile } from '@/types/profile.types'
-import type { GeoPersonality, RestTimerDuration, Settings } from '@/types/settings.types'
+import type { GeoPersonality, RestTimerDuration, Settings, SettingsUpdateInput } from '@/types/settings.types'
 import { useSetGeoScreen } from '@/contexts/geo-screen-context'
 import { useIsAdmin } from '@/hooks/useIsAdmin'
 import { goBack } from '@/lib/navigation'
@@ -81,7 +82,10 @@ export default function SettingsPage() {
   const router = useRouter()
   const user = useAuthStore((state) => state.user)
   const isAdmin = useIsAdmin()
-  const [settings, setSettings] = useState<Settings | null>(null)
+  const [savedSettings, setSavedSettings] = useState<Settings | null>(null)
+  const [pending, setPending] = useState<SettingsUpdateInput[]>([])
+  const lastWrite = useRef<Promise<boolean> | null>(null)
+  const settings = savedSettings && pending.reduce<Settings>((current, patch) => ({ ...current, ...patch }), savedSettings)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [mealPlan, setMealPlan] = useState<MealPlan | null>(null)
   const [loading, setLoading] = useState(true)
@@ -100,7 +104,7 @@ export default function SettingsPage() {
   const loadSettings = useCallback(() => {
     Promise.all([getSettings(), getProfile(), getPlans({ type: 'meal', active_only: true }).catch(() => [])])
       .then(([nextSettings, nextProfile, plans]) => {
-        setSettings(nextSettings)
+        setSavedSettings(nextSettings)
         setProfile(nextProfile)
         setMealPlan((plans.find((plan) => plan.type === 'meal') as MealPlan | undefined) ?? null)
       })
@@ -127,24 +131,35 @@ export default function SettingsPage() {
     return () => { active = false }
   }, [])
 
-  // Every control saves itself: optimistic, reverted on failure with a Retry in the status capsule.
-  async function handleUpdate(patch: Parameters<typeof updateSettings>[0]): Promise<boolean> {
-    if (!settings) return false
-    const previous = settings
-    setSettings({ ...settings, ...patch })
-    try {
-      setSettings(await updateSettings(patch))
-      return true
-    } catch {
-      setSettings(previous)
-      toast.error("Couldn't save that. Try again.", { action: { label: 'Retry', onClick: () => void handleUpdate(patch) } })
-      return false
+  // Overlay pending changes in order. Removing a failed write leaves newer choices intact.
+  function handleUpdate(patch: SettingsUpdateInput): Promise<boolean> {
+    setPending((current) => [...current, patch])
+    const save = async () => {
+      try {
+        if (patch.notifications_enabled && isNative() && !(await registerPush())) {
+          toast.error('Turn on notifications for FIQR in your phone settings.')
+          return false
+        }
+        const updated = await updateSettings(patch)
+        setSavedSettings((current) => current && { ...current, ...updated })
+        if (patch.notifications_enabled === false) {
+          window.dispatchEvent(new CustomEvent('fiqr:notifications-changed', { detail: { enabled: false } }))
+        }
+        return true
+      } catch {
+        toast.error("Couldn't save that. Try again.", { action: { label: 'Retry', onClick: () => void handleUpdate(patch) } })
+        return false
+      } finally {
+        setPending((current) => current.slice(1))
+      }
     }
+    const write = lastWrite.current ? lastWrite.current.then(save) : save()
+    lastWrite.current = write
+    return write
   }
 
   const handleNotificationChange = (enabled: boolean) => {
     void handleUpdate({ notifications_enabled: enabled })
-    window.dispatchEvent(new CustomEvent('fiqr:notifications-changed', { detail: { enabled } }))
   }
 
   const handleReminderChange = async (value: string) => {

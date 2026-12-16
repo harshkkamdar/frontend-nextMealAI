@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useCallback, useState } from 'react'
 import { X, Loader2 } from 'lucide-react'
+import { friendlyError } from '@/components/shared/friendly-error'
 import { ArrowUpIcon, CameraFill } from '@/components/ui/fiqr/icons'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -160,7 +161,7 @@ export function ChatInput({
             } catch {
               /* noop */
             }
-            toast.error(err instanceof Error ? err.message : 'Image upload failed')
+            toast.error(friendlyError(err, "Couldn't upload the photo. Try again."))
           })
           .finally(() => {
             if (storeMode && sessionId) decrementStoreUploading(sessionId)

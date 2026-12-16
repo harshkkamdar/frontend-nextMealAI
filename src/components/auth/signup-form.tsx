@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { friendlyError } from '@/components/shared/friendly-error'
 import { OnboardingStep } from '@/components/onboarding/onboarding-step'
 import { FormNotice } from '@/components/auth/form-notice'
 import { PasswordChecklist, passwordOk } from '@/components/auth/password-rules'
@@ -54,7 +55,7 @@ export function SignupForm() {
       depthTo(() => router.push('/onboarding/personal'))
     } catch (error) {
       void haptic('warning')
-      setFailure((f) => ({ message: error instanceof Error ? error.message : "That didn't work. Check your connection and try again.", attempt: (f?.attempt ?? 0) + 1 }))
+      setFailure((f) => ({ message: friendlyError(error, "Couldn't create your account. Try again."), attempt: (f?.attempt ?? 0) + 1 }))
     } finally {
       setIsLoading(false)
     }

@@ -1,9 +1,8 @@
 import { apiFetch, OfflineError } from '@/lib/api/client'
 import { syncBus, type SyncTopic } from '@/lib/sync/sync-bus'
-import { useAuthStore } from '@/stores/auth.store'
 import { ApiException } from '@/types/api.types'
 import type { QueueItem, QueueKind } from '@/types/offline.types'
-import { moveToDead, useOfflineQueue } from './queue.store'
+import { belongsToAccount, moveToDead, useOfflineQueue } from './queue.store'
 
 let activeDrain: Promise<{ sent: number; failed: number }> | null = null
 
@@ -29,11 +28,9 @@ async function drain(): Promise<{ sent: number; failed: number }> {
   let sent = 0
   let failed = 0
 
-  const items = useOfflineQueue.getState().items.filter((item) => (
-    item.ownerId === undefined || item.ownerId === useAuthStore.getState().user?.id
-  ))
+  const items = useOfflineQueue.getState().items.filter((item) => belongsToAccount(item))
   for (const item of items) {
-    if (item.ownerId !== undefined && item.ownerId !== useAuthStore.getState().user?.id) continue
+    if (!belongsToAccount(item)) continue
 
     try {
       await send(item)

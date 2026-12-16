@@ -34,6 +34,7 @@ import { useFirstPaint } from '@/lib/use-first-paint'
 import { cn } from '@/lib/utils'
 import { useSyncRefetch } from '@/hooks/use-sync-refetch'
 import { useUserTimezone } from '@/hooks/useUserTimezone'
+import { firstHealthSyncWasEmpty } from '@/lib/platform/health'
 import { OfflineError } from '@/lib/api/client'
 import { getCheckInStatus, type CheckInStatus } from '@/lib/api/check-in.api'
 import { getDashboardCheckIn, type DashboardCheckIn } from '@/lib/api/dashboard.api'
@@ -337,6 +338,7 @@ export default function DashboardPage() {
           refresh()
           const label = health.label ?? 'Health'
           if (synced) toast.success(`${label} connected, 30 days synced`)
+          else if (firstHealthSyncWasEmpty()) toast.success(`${label} connected. No health data found yet.`)
           else toast.error(`${label} connected, but the first sync failed. It tries again next time you open the app.`)
         }}
       />

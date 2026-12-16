@@ -8,18 +8,24 @@ vi.mock('@/lib/api/auth.api', () => ({ login: mocks.login, signup: mocks.signup,
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/platform/app', () => ({ haptic: vi.fn() }))
 
+import { ApiException } from '@/types/api.types'
 import { LoginForm } from '@/components/auth/login-form'
 import { SignupForm } from '@/components/auth/signup-form'
 import ResetPasswordPage from '@/app/(auth)/reset-password/page'
 
 describe('LoginForm', () => {
-  it('shows the API error inline above Sign in and stays on the page', async () => {
-    mocks.login.mockRejectedValueOnce(new Error('Invalid login credentials'))
+  it.each([
+    [new ApiException(401, 'Invalid login credentials'), 'Invalid login credentials'],
+    [new Error('Failed to fetch'), "Couldn't sign you in. Check your connection and try again."],
+    [new ApiException(400, 'INVALID_PASSWORD details'), "Couldn't sign you in. Check your connection and try again."],
+    [new ApiException(400, 'Unauthorized'), "Couldn't sign you in. Check your connection and try again."],
+  ] as const)('shows only friendly login messages for %s', async (error, message) => {
+    mocks.login.mockRejectedValueOnce(error)
     render(<LoginForm />)
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'sam@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong-password' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByText('Invalid login credentials')).toHaveAttribute('role', 'alert')
+    expect(await screen.findByText(message)).toHaveAttribute('role', 'alert')
     expect(mocks.push).not.toHaveBeenCalled()
   })
 })

@@ -8,6 +8,7 @@ vi.mock('@/components/shared/offline-band', () => ({ OfflineBand: () => null }))
 vi.mock('@/lib/api/profile.api', () => ({ getProfile: mocks.getProfile, updateProfile: mocks.updateProfile }))
 vi.mock('@/lib/api/plans.api', () => ({ getPlans: mocks.getPlans }))
 
+import { toast } from 'sonner'
 import { ProfileForm } from '../profile-form'
 
 // Mirrors profile.controller.ts getProfile: the profiles row plus daily_targets_missing_fields (the test account's numbers).
@@ -59,6 +60,19 @@ describe('Profile daily targets', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalled())
     expect(mocks.updateProfile.mock.calls[0][0]).toMatchObject({ daily_calorie_target: 2500, daily_protein_g: 180, daily_carbs_g: 280, daily_fat_g: 80 })
+  })
+
+  it.each(['getProfile', 'getPlans'] as const)('keeps submitted targets and reports Saved when only the %s refresh fails', async (refresh) => {
+    vi.clearAllMocks()
+    render(<ProfileForm onBack={() => {}} />)
+    fireEvent.change(await screen.findByLabelText('Calories'), { target: { value: '2500' } })
+    mocks[refresh].mockRejectedValueOnce(new Error('Failed to fetch'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved'))
+    expect(mocks.updateProfile).toHaveBeenCalledOnce()
+    expect(mocks.getProfile).toHaveBeenCalledTimes(2)
+    expect(value('Calories')).toBe('2500')
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('sends no targets when none was touched', async () => {

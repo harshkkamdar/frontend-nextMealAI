@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { useOnline } from '@/lib/platform/network'
-import { pendingCount, useOfflineQueue } from '@/lib/offline/queue.store'
+import { useAuthStore } from '@/stores/auth.store'
+import { deadCount, pendingCount, useOfflineQueue } from '@/lib/offline/queue.store'
 import { drainQueue } from '@/lib/offline/sync'
 import { GeoMark } from '@/components/shared/geo-avatar'
 
@@ -18,22 +19,27 @@ const plural = (n: number) => `${n} change${n === 1 ? '' : 's'}`
  */
 export function OfflineBand({ queuesSaves = false }: { queuesSaves?: boolean } = {}) {
   const online = useOnline()
-  const count = useOfflineQueue(pendingCount)
-  const dead = useOfflineQueue((state) => state.dead.length)
+  const ownerId = useAuthStore((state) => state.user?.id)
+  const count = useOfflineQueue((state) => pendingCount(state, ownerId))
+  const dead = useOfflineQueue((state) => deadCount(state, ownerId))
   const clearDead = useOfflineQueue((state) => state.clearDead)
   const [retrying, setRetrying] = useState(false)
-  const last = useRef({ count, dead, offline: !online })
+  const last = useRef({ ownerId, count, dead, offline: !online })
 
   useEffect(() => {
     const before = last.current
+    if (before.ownerId !== ownerId) {
+      last.current = { ownerId, count, dead, offline: !online }
+      return
+    }
     // Items that failed for good (moved to dead) or were cleared at log out did not sync, so they are not counted.
     const synced = dead >= before.dead ? before.count - (dead - before.dead) : 0
     if (online && count === 0 && synced > 0) {
       // One id, so the copies of this band on pages kept behind the open one raise a single toast.
       toast(`${before.offline ? 'Back online. ' : ''}${plural(synced)} synced`, { id: 'fiqr-synced' })
     }
-    last.current = { count, dead, offline: count > 0 ? before.offline || !online : !online }
-  }, [online, count, dead])
+    last.current = { ownerId, count, dead, offline: count > 0 ? before.offline || !online : !online }
+  }, [online, count, dead, ownerId])
 
   if (online && count === 0 && dead === 0) return null
 

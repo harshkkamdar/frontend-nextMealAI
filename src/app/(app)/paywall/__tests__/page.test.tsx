@@ -42,11 +42,12 @@ describe('PaywallPage', () => {
     expect(yearly).toHaveAttribute('aria-checked', 'false')
   })
 
-  it('says the purchase did not go through when the store returns no entitlement', async () => {
-    mocks.subscribe.mockResolvedValue(false)
+  it.each(['unconfirmed', 'failed'])('offers Restore purchases when the entitlement check is %s', async (result) => {
+    if (result === 'failed') mocks.subscribe.mockRejectedValue(new Error('Store unavailable'))
+    else mocks.subscribe.mockResolvedValue(false)
     render(<PaywallPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Start FIQR Plus, $99.99 a year' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent("haven't been charged")
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't confirm your subscription. Try Restore purchases.")
     expect(mocks.subscribe).toHaveBeenCalledWith(YEARLY)
     expect(mocks.replace).not.toHaveBeenCalled()
   })

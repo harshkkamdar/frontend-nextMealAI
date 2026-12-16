@@ -133,7 +133,7 @@ describe('ChatInput — FB-R6-02 two-step image upload', () => {
     const { container } = render(<ChatInput onSend={onSend} showCamera />)
 
     await selectFile(container)
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled())
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Couldn't upload the photo. Try again."))
 
     // Send button should be disabled because there's no attachment and no text
     const sendButton = screen.getByRole('button', { name: /send message/i }) as HTMLButtonElement

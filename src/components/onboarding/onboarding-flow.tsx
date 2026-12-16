@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
+import { friendlyError } from '@/components/shared/friendly-error'
 import { OnboardingStep } from '@/components/onboarding/onboarding-step'
 import { ChipInput } from '@/components/ui/fiqr/chip-input'
 import { OptionList, type Option } from '@/components/ui/fiqr/option-list'
@@ -191,7 +192,7 @@ export function OnboardingFlow({ module }: { module: OnboardingModule }) {
         depthTo(() => router.push(routeOf(firstOfNext.id)))
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "That didn't save. Check your connection and try again.")
+      toast.error(friendlyError(error, "Couldn't save that. Try again."))
     } finally {
       setBusy(false)
     }

@@ -101,7 +101,7 @@ export default function PaywallPage() {
     if (!chosen) return
     setBusy(true)
     setFailed(false)
-    const ok = await subscribe(chosen)
+    const ok = await subscribe(chosen).catch(() => false)
     setBusy(false)
     if (ok) {
       toast.success('Welcome to FIQR Plus')
@@ -168,7 +168,7 @@ export default function PaywallPage() {
 
             {failed ? (
               <p role="alert" className="mx-1 mt-3 text-body-sm leading-[1.45] text-ink">
-                <b className="font-bold">That didn&apos;t go through, and you haven&apos;t been charged.</b> Try again, or restore if you&apos;ve subscribed before.
+                <b className="font-bold">Couldn&apos;t confirm your subscription.</b> Try Restore purchases.
               </p>
             ) : null}
             {chosen ? <p className="mx-1 mt-3 text-caption leading-[1.45] text-ink-65">{renewalLine(chosen)}</p> : null}

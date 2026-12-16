@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
+import { friendlyError } from '@/components/shared/friendly-error'
 import { OnboardingStep } from '@/components/onboarding/onboarding-step'
 import { FormNotice } from '@/components/auth/form-notice'
 import { PasswordChecklist, passwordOk } from '@/components/auth/password-rules'
@@ -81,7 +82,7 @@ function ResetPasswordForm() {
       toast.success('Password updated. Sign in with your new password.')
       depthTo(() => router.push('/login'))
     } catch (error) {
-      setFailure((f) => ({ message: error instanceof Error ? error.message : "That didn't work. Check your connection and try again.", attempt: (f?.attempt ?? 0) + 1 }))
+      setFailure((f) => ({ message: friendlyError(error, "Couldn't reset your password. Try again."), attempt: (f?.attempt ?? 0) + 1 }))
     } finally {
       setIsLoading(false)
     }

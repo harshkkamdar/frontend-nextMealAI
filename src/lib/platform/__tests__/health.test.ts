@@ -25,6 +25,7 @@ vi.mock('@/lib/platform/storage', () => ({
 
 vi.mock('@flomentumsolutions/capacitor-health-extended', () => ({
   Health: {
+    requestHealthPermissions: vi.fn().mockResolvedValue({ permissions: {} }),
     queryAggregated: mocks.queryAggregated,
     queryWorkouts: mocks.queryWorkouts,
     saveWorkout: mocks.saveWorkout,
@@ -34,7 +35,7 @@ vi.mock('@flomentumsolutions/capacitor-health-extended', () => ({
 vi.mock('@/lib/api/client', () => ({ apiFetch: mocks.apiFetch }))
 vi.mock('@/lib/sync/sync-bus', () => ({ syncBus: { emit: mocks.emit } }))
 
-import { healthLabel, syncHealth, writeWorkoutToHealth } from '@/lib/platform/health'
+import { connectHealth, firstHealthSyncWasEmpty, healthLabel, syncHealth, writeWorkoutToHealth } from '@/lib/platform/health'
 
 describe('health platform adapter', () => {
   beforeEach(() => {
@@ -47,6 +48,23 @@ describe('health platform adapter', () => {
   it('returns no health data or label on the web', async () => {
     await expect(syncHealth()).resolves.toBe(0)
     expect(healthLabel()).toBeNull()
+  })
+
+  it('distinguishes an empty first sync from imported rows and a failed sync', async () => {
+    mocks.native = true
+    mocks.currentPlatform = 'ios'
+    mocks.connected = true
+    mocks.queryAggregated.mockResolvedValue({ aggregatedData: [] })
+    mocks.queryWorkouts.mockResolvedValue({ workouts: [] })
+    await expect(connectHealth()).resolves.toEqual({ synced: false })
+    expect(firstHealthSyncWasEmpty()).toBe(true)
+
+    mocks.queryAggregated.mockResolvedValue({ aggregatedData: [{ startDate: '2026-10-20T08:00:00.000Z', value: 1 }] })
+    mocks.apiFetch.mockResolvedValueOnce({ upserted: 1 }).mockRejectedValueOnce(new Error('Upload failed'))
+    await expect(connectHealth()).resolves.toEqual({ synced: true })
+    expect(firstHealthSyncWasEmpty()).toBe(false)
+    await expect(connectHealth()).resolves.toEqual({ synced: false })
+    expect(firstHealthSyncWasEmpty()).toBe(false)
   })
 
   it('merges daily metrics and skips workouts written by FIQR', async () => {

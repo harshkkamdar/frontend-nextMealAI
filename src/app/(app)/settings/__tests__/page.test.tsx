@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,12 +11,15 @@ const mocks = vi.hoisted(() => ({
   getProfile: vi.fn(),
   getPlans: vi.fn(),
   updateSettings: vi.fn(),
+  registerPush: vi.fn(),
+  toastError: vi.fn(),
   getProfileMemories: vi.fn(),
   forgetMemory: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: mocks.toastError }) }))
+vi.mock('@/lib/platform/notifications', () => ({ registerPush: mocks.registerPush }))
 vi.mock('@/contexts/geo-screen-context', () => ({ useSetGeoScreen: () => {} }))
 vi.mock('@/hooks/useIsAdmin', () => ({ useIsAdmin: () => false }))
 vi.mock('@/stores/auth.store', () => ({
@@ -55,6 +58,8 @@ vi.mock('@/components/settings/delete-account-sheet', () => ({ DeleteAccountShee
 import SettingsPage from '@/app/(app)/settings/page'
 
 beforeEach(() => {
+  mocks.updateSettings.mockReset()
+  mocks.toastError.mockReset()
   mocks.healthName = null
   mocks.native = false
   mocks.subscribed = false
@@ -144,6 +149,38 @@ describe('Settings menus', () => {
     expect(within(menu).getByRole('menuitemradio', { name: 'Monday' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Thursday' }))
     expect(mocks.updateSettings).toHaveBeenCalledWith({ check_in_weekday: 4 })
+  })
+
+  it('serializes writes and rolls back only the failed choice', async () => {
+    let fail!: () => void
+    let finish!: () => void
+    mocks.updateSettings
+      .mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error('Offline')) }))
+      .mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ rest_timer_seconds: 120 }) }))
+    render(<SettingsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /Check-in day/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Thursday' }))
+    fireEvent.click(screen.getByRole('button', { name: /Rest timer/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '2 minutes' }))
+    expect(mocks.updateSettings).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: /Check-in day.*Thursday/ })).toBeInTheDocument()
+    await act(async () => fail())
+    expect(mocks.updateSettings).toHaveBeenNthCalledWith(2, { rest_timer_seconds: 120 })
+    expect(screen.getByRole('button', { name: /Check-in day.*Monday/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Rest timer.*2 minutes/ })).toBeInTheDocument()
+    await act(async () => finish())
+    expect(screen.getByRole('button', { name: /Rest timer.*2 minutes/ })).toBeInTheDocument()
+  })
+
+  it('turns push back off and explains denied phone permission', async () => {
+    mocks.native = true
+    mocks.registerPush.mockResolvedValueOnce(false)
+    render(<SettingsPage />)
+    const toggle = await screen.findByRole('switch', { name: 'Push notifications' })
+    fireEvent.click(toggle)
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Turn on notifications for FIQR in your phone settings.'))
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(mocks.updateSettings).not.toHaveBeenCalled()
   })
 
   it('previews each coaching style in its menu', async () => {

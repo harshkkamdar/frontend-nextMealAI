@@ -49,8 +49,10 @@ const DIETARY_OPTIONS: { value: DietaryStyle; label: string }[] = [
 ]
 
 /** The profile, and the targets Home and Food show: the active nutrition plan's when it has them, else the profile's. */
-async function loadProfile() {
-  const [profile, plans] = await Promise.all([getProfile(), getPlans({ type: 'meal', active_only: true }).catch(() => [])])
+async function loadProfile(refresh = false) {
+  // On first load the profile is a fallback. After a write, a missing plan must not replace the submitted targets.
+  const mealPlans = getPlans({ type: 'meal', active_only: true })
+  const [profile, plans] = await Promise.all([getProfile(), refresh ? mealPlans : mealPlans.catch(() => [])])
   return { profile, targets: effectiveTargets(plans.find((plan) => plan.type === 'meal') as MealPlan | undefined, profile, null) }
 }
 
@@ -154,11 +156,10 @@ export function ProfileForm({ onBack }: { onBack: () => void }) {
         data.daily_fat_g = num(dailyFat)
       }
 
-      await updateProfile(data)
-      // Re-fetch so inputs reflect the backend's recomputed values.
-      const fresh = await loadProfile()
-      setProfile(fresh.profile)
-      showTargets(fresh.targets)
+      const saved = await updateProfile(data)
+      const fresh = await loadProfile(true).catch(() => null)
+      setProfile(fresh?.profile ?? saved)
+      if (fresh) showTargets(fresh.targets)
       setTouchedTargets({ calories: false, protein: false, carbs: false, fat: false })
       toast.success('Saved')
     } catch {
@@ -171,16 +172,17 @@ export function ProfileForm({ onBack }: { onBack: () => void }) {
   const handleResetTargetsToBaseline = async () => {
     setResettingTargets(true)
     try {
-      await updateProfile({
+      const saved = await updateProfile({
         daily_calorie_target: null,
         daily_protein_g: null,
         daily_carbs_g: null,
         daily_fat_g: null,
       })
-      const fresh = await loadProfile()
-      setProfile(fresh.profile)
-      showTargets(fresh.targets)
-      toast.success('Back to the suggested targets')
+      const fresh = await loadProfile(true).catch(() => null)
+      setProfile(fresh?.profile ?? saved)
+      showTargets(fresh?.targets ?? effectiveTargets(null, saved, null))
+      setTouchedTargets({ calories: false, protein: false, carbs: false, fat: false })
+      toast.success(fresh ? 'Back to the suggested targets' : 'Saved')
     } catch {
       toast.error("Couldn't reset your targets. Try again.")
     } finally {
