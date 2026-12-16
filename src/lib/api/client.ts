@@ -3,6 +3,7 @@
 import { ApiException } from '@/types/api.types'
 import { useAuthStore } from '@/stores/auth.store'
 import { isOnline } from '@/lib/platform/network'
+import posthog from 'posthog-js'
 
 export const API_BASE = (process.env.NEXT_PUBLIC_CORE_API_URL ?? 'http://localhost:4010').replace(/\/$/, '')
 
@@ -67,6 +68,10 @@ async function toApiError(res: Response): Promise<ApiException> {
   }
   // The API sends { error: true, code, message }; never let a non-string reach a toast.
   const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
+  if (posthog.__loaded && res.url) {
+    const path = new URL(res.url).pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ':id')
+    posthog.capture('api_error', { path, status: res.status, code: errorData.code })
+  }
   return new ApiException(
     res.status,
     text(errorData.error) ?? res.statusText,
