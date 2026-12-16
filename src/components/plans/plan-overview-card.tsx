@@ -1,8 +1,8 @@
 'use client'
 
 import { ChevronRightIcon } from '@/components/ui/fiqr/icons'
-import { dayLetter, dayWeekday, formatDateRange, nextTrainingDay } from '@/components/plans/plan-format'
-import { CARD, HueDot } from '@/components/plans/spatial-parts'
+import { dayLetter, dayWeekday, draftPlans, formatDateRange, nextTrainingDay } from '@/components/plans/plan-format'
+import { CARD, HueDot, SectionHeading } from '@/components/plans/spatial-parts'
 import { cn } from '@/lib/utils'
 import type { MealPlan, Plan, WorkoutPlan } from '@/types/plans.types'
 
@@ -110,7 +110,20 @@ export function WorkoutPlanCard({ plan, onClick }: { plan: WorkoutPlan; onClick:
   )
 }
 
-/** A plan that is no longer active: one row that opens it (where it can be made active again). */
+export function DraftPlans({ plans, onOpen }: { plans: Plan[]; onOpen: (plan: Plan) => void }) {
+  const drafts = draftPlans(plans)
+  if (!drafts.length) return null
+  return (
+    <section aria-labelledby="draft-plans">
+      <SectionHeading id="draft-plans">Drafts</SectionHeading>
+      <div className={cn(CARD, 'overflow-hidden')}>
+        {drafts.map((plan) => <PreviousPlanRow key={plan.id} plan={plan} onClick={() => onOpen(plan)} />)}
+      </div>
+    </section>
+  )
+}
+
+/** A plan outside the active list, opened from Drafts or Earlier. */
 export function PreviousPlanRow({ plan, onClick }: { plan: Plan; onClick: () => void }) {
   const when = plan.start_date || plan.end_date ? formatDateRange(plan.start_date, plan.end_date).replace(' – ', ' to ') : formatDateRange(plan.created_at).replace('From ', 'made ')
   return (

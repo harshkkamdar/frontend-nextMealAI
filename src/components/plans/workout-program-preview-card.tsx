@@ -39,6 +39,7 @@ export function WorkoutProgramPreviewCard({
 }: WorkoutProgramPreviewCardProps) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
+  const [created, setCreated] = useState<{ program: WorkoutProgramContent; id: string } | null>(null)
   const [dismissed, setDismissed] = useState(false)
 
   if (dismissed) return null
@@ -52,19 +53,27 @@ export function WorkoutProgramPreviewCard({
 
   const handleAccept = async () => {
     setBusy(true)
+    let planId = created?.program === program ? created.id : undefined
     try {
-      const plan = await createPlan({ type: 'workout', content: program, generated_by: 'ai' })
-      await activatePlan(plan.id)
-      toast.success('Workout program saved', {
-        description: 'Your new program is active.',
-      })
-      onAccept?.(plan.id)
-      router.push(`/plans/view?id=${plan.id}`)
+      if (!planId) {
+        const plan = await createPlan({ type: 'workout', content: program, generated_by: 'ai' })
+        planId = plan.id
+        setCreated({ program, id: planId })
+      }
+      await activatePlan(planId)
     } catch {
-      toast.error('Could not save the program. Please try again.')
+      toast.error(planId
+        ? "Plan created, but it couldn't be made active. Open it and tap Make this my plan."
+        : 'Could not save the program. Please try again.')
+      return
     } finally {
       setBusy(false)
     }
+    toast.success('Workout program saved', {
+      description: 'Your new program is active.',
+    })
+    onAccept?.(planId)
+    router.push(`/plans/view?id=${planId}`)
   }
 
   const handleEdit = () => {

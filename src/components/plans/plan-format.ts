@@ -31,6 +31,10 @@ export function statusLabel(status: PlanStatus): string {
 
 const PREVIOUS_LIMIT = 5
 
+export function draftPlans(all: Plan[]): Plan[] {
+  return all.filter((plan) => plan.status === 'draft')
+}
+
 /**
  * Plans no longer in use, newest first. Every edit leaves a superseded copy with the same name, so one row per
  * name, and nothing that shares a name with an active plan (those are its own older versions).

@@ -22,6 +22,14 @@ describe('describeThread', () => {
     expect(cards[0]?.actions).toEqual([])
   })
 
+  it('does not pair an unanswered Undo with a later deletion', () => {
+    const cards = describeThread([
+      geo(BANANA, ['Undo'], ['log_created']), user('Undo'),
+      user('Delete my coffee'), geo('Removed the coffee.', [], ['log_deleted']),
+    ])
+    expect(cards[0]?.undone).toBe(false)
+  })
+
   it('strikes a log through once Undo was sent and Geo deleted it', () => {
     const cards = describeThread([geo(BANANA, ['Undo', 'Adjust'], ['log_created']), user('Undo'), geo('Removed the banana.', [], ['log_deleted'])])
     expect(cards[0]?.undone).toBe(true)

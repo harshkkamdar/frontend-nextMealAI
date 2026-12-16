@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Dumbbell, Utensils } from 'lucide-react'
-import { MealPlanCard, PreviousPlanRow, SkeletonCard, WorkoutPlanCard } from '@/components/plans/plan-overview-card'
+import { DraftPlans, MealPlanCard, PreviousPlanRow, SkeletonCard, WorkoutPlanCard } from '@/components/plans/plan-overview-card'
 import { previousPlans } from '@/components/plans/plan-format'
 import { CARD, FailCard, SectionHeading } from '@/components/plans/spatial-parts'
 import { PushedHeader } from '@/components/layout/screen-header'
@@ -69,6 +69,8 @@ export default function PlansPage() {
             </div>
             <PrimaryButton className="mt-4" onClick={() => useUIStore.getState().openSheet('geo-companion')}>Ask Geo for a plan</PrimaryButton>
           </section>
+
+          <DraftPlans plans={all ?? []} onOpen={open} />
 
           {earlier.length > 0 ? (
             <section aria-labelledby="earlier-plans">

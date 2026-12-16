@@ -137,7 +137,7 @@ describe('A workout under way', () => {
     expect(mocks.completeWorkoutSession.mock.calls[0][1].version).toBe(3)
   })
 
-  it('replaces a STALE_SESSION save with Geo’s session, shows the info toast, and can finish afterwards', async () => {
+  it('stops Finish once after a background STALE_SESSION and then finishes Geo’s version', async () => {
     const session = liveSession([{ name: 'Row', planned_sets: 1, sets: [set(1)] }])
     const latest = { ...liveSession([{ name: 'Geo Row', planned_sets: 1, sets: [set(1, { actual_weight_kg: 70 })] }]), version: 7 }
     mocks.getWorkoutSession.mockResolvedValue(session)
@@ -148,10 +148,49 @@ describe('A workout under way', () => {
     const card = (await screen.findByRole('heading', { name: 'Geo Row' })).closest('article')!
     expect(within(card).getByLabelText('weight')).toHaveValue('70')
     expect(toast.info).toHaveBeenCalledWith('Geo changed this workout. Check your last set.')
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Finish workout' })[0]) })
+    expect(mocks.completeWorkoutSession).not.toHaveBeenCalled()
+    expect(toast.info).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getAllByRole('button', { name: 'Finish workout' })[0])
     await waitFor(() => expect(mocks.completeWorkoutSession).toHaveBeenCalledWith('s-old', latest))
     expect(mocks.updateWorkoutSession).toHaveBeenCalledTimes(1)
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('stops an immediate Finish when its last set conflicts and allows the second tap', async () => {
+    const session = liveSession([{ name: 'Row', planned_sets: 1, sets: [set(1)] }])
+    const latest = { ...session, version: 2 }
+    mocks.getWorkoutSession.mockResolvedValue(session)
+    mocks.updateWorkoutSession.mockRejectedValueOnce(new ApiException(409, 'Conflict', 'STALE_SESSION', undefined, { session: latest }))
+    mocks.completeWorkoutSession.mockImplementation(async (_id, current) => ({ ...current, status: 'completed' }))
+    render(<WorkoutFollowPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Complete set 1' }))
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Finish workout' })[0]) })
+    expect(toast.info).toHaveBeenCalledWith('Geo changed this workout. Check your last set.')
+    expect(mocks.completeWorkoutSession).not.toHaveBeenCalled()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Finish workout' })[0])
+    await waitFor(() => expect(mocks.completeWorkoutSession).toHaveBeenCalledWith('s-old', latest))
+    expect(mocks.updateWorkoutSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('only promises saved sets on exit once the debounced write or its retry succeeds', async () => {
+    const session = liveSession([{ name: 'Row', planned_sets: 1, sets: [set(1)] }])
+    mocks.getWorkoutSession.mockResolvedValue(session)
+    let rejectSave!: (error: Error) => void
+    mocks.updateWorkoutSession.mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject }))
+    render(<WorkoutFollowPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'More weight' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    const pending = 'Saving your sets. Wait a moment before you leave.'
+    expect(await screen.findByText(pending)).toBeInTheDocument()
+    expect(mocks.updateWorkoutSession).not.toHaveBeenCalled()
+    await waitFor(() => expect(mocks.updateWorkoutSession).toHaveBeenCalledTimes(1))
+    expect(screen.getByText(pending)).toBeInTheDocument()
+    await act(async () => { rejectSave(new Error('offline')) })
+    expect(screen.getByText(pending)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save and exit' }))
+    expect(await screen.findByText('Your sets are saved. Pick it up again from Train.')).toBeInTheDocument()
+    expect(mocks.updateWorkoutSession).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the workout open and does not complete when its last save fails', async () => {

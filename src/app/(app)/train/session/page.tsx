@@ -126,6 +126,8 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const savingRef = useRef<Promise<unknown>>(Promise.resolve())
   const saveFailedRef = useRef(false)
+  const conflictedSaveRef = useRef<Promise<unknown> | null>(null)
+  const [setsSaved, setSetsSaved] = useState(true)
   const reduce = useReducedMotion()
 
   const exercises = session?.exercises ?? []
@@ -213,6 +215,7 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
         const next = { ...sessionRef.current!, version: saved.version }
         sessionRef.current = next
         setSession(next)
+        saveFailedRef.current = false
       } catch (error) {
         if (!(error instanceof ApiException) || error.code !== 'STALE_SESSION') {
           if (!(error instanceof OfflineError)) {
@@ -224,15 +227,20 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
         if (!latest || !Array.isArray(latest.exercises)) throw error
         sessionRef.current = latest
         setSession(latest)
+        saveFailedRef.current = true
+        conflictedSaveRef.current = run
         toast.info('Geo changed this workout. Check your last set.')
       }
     })
     savingRef.current = run
-    run.then(() => { saveFailedRef.current = false }, () => { saveFailedRef.current = true })
+    run.then(() => {
+      if (savingRef.current === run && !saveTimeoutRef.current) setSetsSaved(!saveFailedRef.current)
+    }, () => { saveFailedRef.current = true })
     return run
   }, [sessionId])
 
   const saveExercises = useCallback(() => {
+    setSetsSaved(false)
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
     saveTimeoutRef.current = setTimeout(() => {
       saveTimeoutRef.current = null
@@ -242,8 +250,9 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
 
   /** Sends a save still waiting out its 500 ms now, and resolves once the last save is done. */
   const flushSave = () => {
-    // A save that failed earlier is sent again, so Finish works once the connection is back.
-    if ((saveTimeoutRef.current || saveFailedRef.current) && sessionRef.current) {
+    // Retry a failed write, but don't send Geo's own version back after a conflict.
+    const retry = saveFailedRef.current && savingRef.current !== conflictedSaveRef.current
+    if ((saveTimeoutRef.current || retry) && sessionRef.current) {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
       saveTimeoutRef.current = null
       sendSave()
@@ -361,7 +370,17 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
     setCompleting(true)
     try {
       // The set ticked just before Finish must reach the backend first: it computes the volume from the saved sets.
-      await flushSave()
+      const awaitingReview = conflictedSaveRef.current
+      const lastSave = flushSave()
+      await lastSave
+      if (conflictedSaveRef.current) {
+        // The server's version replaced an edit. Require one more tap, even if a chained save succeeded.
+        if (awaitingReview === conflictedSaveRef.current) toast.info('Geo changed this workout. Check your last set.')
+        conflictedSaveRef.current = null
+        saveFailedRef.current = false
+        setSetsSaved(savingRef.current === lastSave && !saveTimeoutRef.current)
+        return
+      }
       const completed = await completeWorkoutSession(sessionId, sessionRef.current!)
       void writeWorkoutToHealth(completed)
       setSession(completed)
@@ -745,7 +764,9 @@ function WorkoutFollowSession({ sessionId }: { sessionId: string }) {
       <BottomSheet open={showExitSheet} onClose={() => { setShowExitSheet(false); setDiscardConfirm(false) }} ariaLabel="Exit workout">
         <div className="px-5 pb-5 pt-3">
           <h2 className="text-hero text-ink">Leave this workout?</h2>
-          <p className="mt-1 text-body-sm text-ink-65">Your sets are saved. Pick it up again from Train.</p>
+          <p className="mt-1 text-body-sm text-ink-65">
+            {setsSaved ? 'Your sets are saved. Pick it up again from Train.' : 'Saving your sets. Wait a moment before you leave.'}
+          </p>
           <button type="button" onClick={handleSaveAndExit} className="mt-5 flex h-btn w-full items-center justify-center rounded-[15px] bg-ink text-body font-bold text-cream transition-transform active:scale-[.97]">Save and exit</button>
           {discardConfirm ? (
             <div className="mt-2 flex items-center justify-center gap-6"><button type="button" onClick={() => setDiscardConfirm(false)} className="min-h-11 text-body-sm font-semibold text-ink-65">Keep workout</button><button type="button" onClick={() => void handleDiscard()} className="min-h-11 text-body-sm font-semibold text-ink">Discard for good</button></div>

@@ -152,14 +152,12 @@ export function ProgramCard({ days, nextIdx, first }: { days: WorkoutPlanDay[]; 
 }
 
 export function HistoryCard({ sessions, tz, first, onOpen, onLog }: { sessions: WorkoutSession[]; tz: string; first: boolean; onOpen: (id: string) => void; onLog: () => void }) {
-  if (sessions.length === 0) {
-    return (
-      <button type="button" onClick={onLog} className="flex min-h-11 w-full items-center justify-center text-[15px] font-semibold text-ink-65 active:opacity-60">
-        No workouts yet. Log a freestyle one
-      </button>
-    )
-  }
-  return (
+  const freestyle = (
+    <button type="button" onClick={onLog} className="flex min-h-11 w-full items-center justify-center text-[15px] font-semibold text-ink-65 active:opacity-60">
+      {sessions.length === 0 ? 'No workouts yet. ' : ''}Log a freestyle one
+    </button>
+  )
+  const history = sessions.length > 0 && (
     <section className={cn(CARD, 'overflow-hidden')} aria-label="Workout history">
       {sessions.slice(0, 10).map((session, index) => {
         const sets = session.exercises.reduce((sum, exercise) => sum + exercise.sets.filter((set) => set.completed).length, 0)
@@ -178,6 +176,7 @@ export function HistoryCard({ sessions, tz, first, onOpen, onLog }: { sessions: 
       })}
     </section>
   )
+  return <>{history}{freestyle}</>
 }
 
 /** Same boxes as the loaded screen, so the swap never shifts; blocks pulse only after 600 ms. */

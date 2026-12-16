@@ -91,6 +91,27 @@ describe('MealPlanBuilder validation', () => {
 })
 
 describe('MealPlanBuilder component', () => {
+  it('rejects a blank meal name and saves a corrected typed name', async () => {
+    searchFoodsMock.mockResolvedValue([])
+    createPlanMock.mockResolvedValue({ id: 'new-plan' })
+    render(<MealPlanBuilder mode="create" />)
+    await toDays('Spring')
+    fireEvent.click(screen.getByText('Add meal'))
+    fireEvent.change(await screen.findByPlaceholderText('Search foods'), { target: { value: 'Otas' } })
+    fireEvent.click(await screen.findByText(/Add “Otas”/))
+    const field = await screen.findByLabelText('Meal 1 name')
+    expect(field).toHaveValue('Otas')
+    const save = await screen.findByRole('button', { name: 'Save plan', hidden: true })
+    fireEvent.change(field, { target: { value: '   ' } })
+    fireEvent.click(save)
+    expect(toastError).toHaveBeenCalledWith('Give every item a name.')
+    expect(createPlanMock).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: 'Oats' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(createPlanMock).toHaveBeenCalledTimes(1))
+    expect(createPlanMock.mock.calls[0][0].content.days[0].meals[0].name).toBe('Oats')
+  })
+
   it('renders default day + meal and lets you add/remove days', async () => {
     render(<MealPlanBuilder mode="create" />)
     await toDays('Cut')
@@ -225,7 +246,7 @@ describe('MealPlanBuilder component', () => {
 
     render(<MealPlanBuilder mode="edit" initialPlan={initialPlan} />)
     await toDays('Recut')
-    expect(screen.getByText('Eggs')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Eggs')).toBeInTheDocument()
 
     fireEvent.click((await screen.findByRole('button', { name: 'Save changes' })))
     await waitFor(() => expect(updatePlanMock).toHaveBeenCalled())

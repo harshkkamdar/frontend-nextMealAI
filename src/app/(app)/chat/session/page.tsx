@@ -60,6 +60,7 @@ function ActiveChatSession({ sessionId, autoSend }: { sessionId: string; autoSen
   const router = useRouter()
   const autoSent = useRef(false)
   const sentMessageCount = useRef(0)
+  const threadVersion = useRef(0)
   const [prefill, setPrefill] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [sessionTitle, setSessionTitle] = useState<string | undefined>(() => sessionTitles.get(sessionId))
@@ -106,25 +107,27 @@ function ActiveChatSession({ sessionId, autoSend }: { sessionId: string; autoSen
 
   useEffect(() => {
     let cancelled = false
-    const fetchSession = () =>
-      Promise.all([
-        // A new chat id has no history yet (404); any other failure is shown, not treated as an empty chat.
-        getChatSession(sessionId).catch((error: unknown) => {
-          if (!(error instanceof ApiException && error.statusCode === 404)) setHistoryFailed(true)
-          else setHistoryFailed(false)
-          return { messages: [] as ChatMessage[] }
-        }),
-        getChatSessions().then((page) => page.sessions).catch(() => [] as ChatSession[]),
-      ]).then(([sessionData, sessions]) => {
-        if (cancelled) return
+    const fetchSession = async (background = false) => {
+      const version = threadVersion.current
+      try {
+        const [sessionData, sessions] = await Promise.all([
+          getChatSession(sessionId),
+          getChatSessions().then((page) => page.sessions).catch(() => [] as ChatSession[]),
+        ])
+        if (cancelled || version !== threadVersion.current) return
         const history = sessionData.messages ?? []
-        if (history.length > 0) setHistoryFailed(false)
+        setHistoryFailed(false)
         setFreshFrom((current) => (current === Infinity ? history.length : current))
         // The refetch 4 s after open must not drop a message that failed to send (or is still sending).
         setMessages((prev) => mergeHistory(history, prev, new Set(unsent.current.keys())))
         const match = sessions.find((s) => s.session_id === sessionId || s.id === sessionId)
         if (match?.title) setSessionTitle(match.title)
-      })
+      } catch (error) {
+        if (cancelled || background || version !== threadVersion.current) return
+        // Only the initial load distinguishes a new conversation (404) from a load error.
+        setHistoryFailed(!(error instanceof ApiException && error.statusCode === 404))
+      }
+    }
 
     fetchSession().finally(() => {
       if (cancelled) return
@@ -135,13 +138,14 @@ function ActiveChatSession({ sessionId, autoSend }: { sessionId: string; autoSen
     // If coming from companion sheet mid-response, re-fetch after a delay
     // to pick up the Geo reply that was still in-flight
     const timer = setTimeout(() => {
-      if (!cancelled) fetchSession()
+      if (!cancelled) void fetchSession(true)
     }, 4000)
 
     return () => { cancelled = true; clearTimeout(timer) }
   }, [sessionId, historyTry])
 
   const handleSend = async (message: string, attachments?: AttachedImage[]) => {
+    threadVersion.current += 1
     // FB-R6-UAT-A — hand the optimistic bubble the FULL attachment set so
     // multi-image messages render every image before the BE refetch swaps
     // in signed URLs. `preview_url` is a blob URL — works as <img src> just
@@ -197,6 +201,7 @@ function ActiveChatSession({ sessionId, autoSend }: { sessionId: string; autoSen
         suggestedReplies: res.suggested_replies ?? res.response.metadata?.suggested_replies,
       }
       unsent.current.delete(userMessage.id as string)
+      threadVersion.current += 1
       setMessages((prev) => [...prev, geoMessage])
 
       // FB-R6.7 Build B — centralized chat→UI sync. Emits invalidation

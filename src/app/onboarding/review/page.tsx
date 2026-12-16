@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { OnboardingStep } from '@/components/onboarding/onboarding-step'
 import { PlanCard } from '@/components/onboarding/plan-card'
 import { leaveOnboarding } from '@/components/onboarding/depth-nav'
@@ -26,10 +26,15 @@ function Macro({ grams, label, color, i }: { grams: number; label: string; color
 
 /** Plan reveal: the targets Geo set and the training week on the card the build checklist was on, then into the app. */
 export default function ReviewPage() {
+  return <Suspense fallback={null}><PlanReview /></Suspense>
+}
+
+function PlanReview() {
   const router = useRouter()
+  const generationFailed = useSearchParams().get('failed') === '1'
   const [mealPlan, setMealPlan] = useState<MealPlan | null>(null)
   const [workoutPlan, setWorkoutPlan] = useState<WorkoutPlan | null>(null)
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>(generationFailed ? 'ready' : 'loading')
 
   const fetchPlans = useCallback(() => getPlans({ active_only: true, bustCache: true }).then(
     (plans) => {
@@ -40,7 +45,7 @@ export default function ReviewPage() {
     () => setState('error'),
   ), [])
 
-  useEffect(() => { void fetchPlans() }, [fetchPlans])
+  useEffect(() => { if (!generationFailed) void fetchPlans() }, [fetchPlans, generationFailed])
 
   const targets = mealPlan?.content?.daily_targets
   const days = workoutPlan?.content?.days ?? []

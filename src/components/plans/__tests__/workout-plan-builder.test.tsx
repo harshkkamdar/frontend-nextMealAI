@@ -99,6 +99,27 @@ describe('WorkoutPlanBuilder validation', () => {
 })
 
 describe('WorkoutPlanBuilder component', () => {
+  it('rejects a blank exercise name and saves a corrected typed name', async () => {
+    searchExercisesMock.mockResolvedValue([])
+    createPlanMock.mockResolvedValue({ id: 'new-plan' })
+    render(<WorkoutPlanBuilder mode="create" />)
+    await toDays('Spring')
+    fireEvent.click(screen.getByText('Add exercise'))
+    fireEvent.change(await screen.findByPlaceholderText('Search exercises'), { target: { value: 'Sqat' } })
+    fireEvent.click(await screen.findByText(/Add “Sqat”/))
+    const field = await screen.findByLabelText('Exercise 1 name')
+    expect(field).toHaveValue('Sqat')
+    const save = await screen.findByRole('button', { name: 'Save program', hidden: true })
+    fireEvent.change(field, { target: { value: '   ' } })
+    fireEvent.click(save)
+    expect(toastError).toHaveBeenCalledWith('Give every item a name.')
+    expect(createPlanMock).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: 'Squat' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(createPlanMock).toHaveBeenCalledTimes(1))
+    expect(createPlanMock.mock.calls[0][0].content.days[0].exercises[0].name).toBe('Squat')
+  })
+
   it('renders one initial day and lets you add/remove days', async () => {
     render(<WorkoutPlanBuilder mode="create" />)
     await toDays('Bulk')
@@ -197,7 +218,7 @@ describe('WorkoutPlanBuilder component', () => {
 
     // Day card should render with existing exercise already selected
     expect(screen.getByDisplayValue('Chest')).toBeInTheDocument()
-    expect(screen.getByText('Bench Press')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Bench Press')).toBeInTheDocument()
 
     fireEvent.click((await screen.findByRole('button', { name: 'Save changes' })))
     await waitFor(() => expect(updatePlanMock).toHaveBeenCalled())

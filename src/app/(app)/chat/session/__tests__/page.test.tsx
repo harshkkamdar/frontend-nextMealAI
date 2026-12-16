@@ -1,6 +1,6 @@
 /** The Geo conversation screen: the daily coaching limit, and the way back to the list. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ApiException } from '@/types/api.types'
 
 const mocks = vi.hoisted(() => ({
@@ -20,7 +20,9 @@ vi.mock('@/lib/api/chat.api', () => ({
 }))
 vi.mock('@/lib/api/vision.api', () => ({ extractWorkoutProgram: vi.fn(), isLikelyWorkoutProgramPrompt: () => false }))
 vi.mock('@/components/plans/workout-program-preview-card', () => ({ WorkoutProgramPreviewCard: () => null }))
-vi.mock('@/components/chat/chat-input', () => ({ ChatInput: () => null }))
+vi.mock('@/components/chat/chat-input', () => ({
+  ChatInput: ({ onSend }: { onSend: (text: string) => void }) => <button onClick={() => onSend('My next turn')}>Send</button>,
+}))
 vi.mock('@/components/shared/offline-band', () => ({ OfflineBand: () => null }))
 vi.mock('@/contexts/geo-screen-context', () => ({ useSetGeoScreen: () => {} }))
 vi.mock('@/lib/platform/app', () => ({ haptic: vi.fn() }))
@@ -50,6 +52,32 @@ describe('Geo conversation screen', () => {
     mocks.sendMessage.mockRejectedValue(new TypeError('Failed to fetch'))
     render(<ActiveChatPage />)
     expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it.each(['failed', 'superseded'])('keeps visible replies after a %s background refresh', async (outcome) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      mocks.params = new URLSearchParams('id=s1')
+      let finishRefresh!: () => void
+      mocks.getChatSession
+        .mockResolvedValueOnce({ messages: [{ role: 'assistant', content: 'Earlier message' }] })
+        .mockImplementationOnce(() => new Promise((resolve, reject) => {
+          finishRefresh = () => outcome === 'failed' ? reject(new Error('offline')) : resolve({ messages: [] })
+        }))
+      mocks.sendMessage.mockResolvedValue({ response: { role: 'assistant', content: 'Newest reply' } })
+      await act(async () => { render(<ActiveChatPage />) })
+      const send = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+      if (outcome === 'failed') await send()
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+      expect(mocks.getChatSession).toHaveBeenCalledTimes(2)
+      if (outcome === 'superseded') await send()
+      expect(screen.getByText('Newest reply')).toBeInTheDocument()
+      await act(async () => { finishRefresh() })
+      expect(screen.getByText('Earlier message')).toBeInTheDocument()
+      expect(screen.getByText('Newest reply')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('Back to conversations opens the list, not the page before', async () => {

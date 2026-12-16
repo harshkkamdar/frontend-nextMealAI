@@ -22,7 +22,7 @@ vi.mock('@/lib/platform/app', () => ({ haptic: vi.fn() }))
 vi.mock('@/components/layout/tab-bar', () => ({ LOG_SHEET: 'log-sheet' }))
 vi.mock('@/stores/ui.store', () => ({ useUIStore: { getState: () => ({ openSheet: vi.fn() }) } }))
 vi.mock('@/components/shared/offline-band', () => ({ OfflineBand: () => null }))
-vi.mock('@/components/layout/screen-header', () => ({ LargeTitleHeader: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
+vi.mock('@/components/layout/screen-header', () => ({ PushedHeader: () => null, LargeTitleHeader: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('@/components/diary/day-hero', () => ({ DayHero: () => null, DaySkeleton: () => null, FadeText: () => null }))
 vi.mock('@/components/diary/meal-group', () => ({
   MealGroup: ({ items, onOpenLog }: { items: Log[]; onOpenLog: (entry: Log) => void }) => items[0]
@@ -36,7 +36,7 @@ vi.mock('@/components/diary/row-actions-sheet', () => ({ RowActionsSheet: ({ ope
 vi.mock('@/components/diary/month-view-sheet', () => ({ MonthViewSheet: () => null }))
 vi.mock('@/components/shared/name-favourite-dialog', () => ({ NameFavouriteDialog: () => null }))
 vi.mock('@/components/diary/copy-meal-dialog', () => ({ CopyMealDialog: () => null }))
-vi.mock('@/components/diary/plan-parts', () => ({ PlanLink: () => null }))
+vi.mock('@/components/diary/plan-parts', () => ({ PlanLink: () => null, macroSplit: () => ({}) }))
 vi.mock('@/components/shared/confirm-dialog', () => ({ ConfirmDialog: () => null }))
 vi.mock('@/components/ui/fiqr/primary-button', () => ({ PrimaryButton: ({ children }: { children: React.ReactNode }) => <button type="button">{children}</button> }))
 vi.mock('@/components/ui/fiqr/round-button', () => ({ RoundButton: ({ children }: { children: React.ReactNode }) => <button type="button">{children}</button> }))
@@ -46,6 +46,13 @@ vi.mock('@/lib/api/plans.api', () => ({ getPlans: vi.fn() }))
 vi.mock('@/lib/api/profile.api', () => ({ getProfile: vi.fn() }))
 
 import DiaryPage from '../page'
+import NutritionPlanPage from '../plan/page'
+
+it('offers the manual meal builder beside Geo when there is no nutrition plan', () => {
+  render(<NutritionPlanPage />)
+  expect(screen.getByRole('button', { name: 'Build a plan with Geo' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Build one yourself' })).toHaveAttribute('href', '/plans/new/meal')
+})
 
 describe('Diary row editing', () => {
   // The fixture log is dated 2 Nov; the diary opens on today.

@@ -68,6 +68,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('Train: starting a workout', () => {
+  it('keeps freestyle logging available with completed workout history', async () => {
+    mocks.getWorkoutHistory.mockResolvedValue([{ ...unfinishedPush, status: 'completed', completed_at: '2026-11-12T09:00:00.000Z' }])
+    render(<ActivityPage />)
+    expect(await screen.findByTestId('activity-last-session')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Log a freestyle one' }))
+    expect(mocks.push).toHaveBeenCalledWith('/logs/new/workout')
+  })
+
   it('asks about an unfinished workout first; Resume opens it and starts nothing', async () => {
     mocks.getInProgressSession.mockResolvedValue(unfinishedPush)
     render(<ActivityPage />)

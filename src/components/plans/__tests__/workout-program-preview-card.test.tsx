@@ -18,6 +18,7 @@ vi.mock('@/lib/api/plans.api', () => ({
 }))
 
 import { createPlan, activatePlan } from '@/lib/api/plans.api'
+import { toast } from 'sonner'
 import { WorkoutProgramPreviewCard } from '../workout-program-preview-card'
 
 const mockedCreate = vi.mocked(createPlan)
@@ -74,6 +75,22 @@ describe('FB-15 WorkoutProgramPreviewCard', () => {
     await waitFor(() => expect(mockedActivate).toHaveBeenCalledWith('plan-123'))
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/plans/view?id=plan-123'))
     expect(onAccept).toHaveBeenCalledWith('plan-123')
+  })
+
+  it('retries activation of the created program without creating another plan', async () => {
+    mockedCreate.mockResolvedValueOnce({
+      id: 'saved', type: 'workout', status: 'draft', content: program, user_id: 'u', created_at: '', updated_at: '',
+    })
+    mockedActivate.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined)
+    render(<WorkoutProgramPreviewCard program={program} confidence={0.9} />)
+    fireEvent.click(screen.getByTestId('preview-accept'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Plan created, but it couldn't be made active. Open it and tap Make this my plan."))
+    expect(pushMock).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('preview-accept'))
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/plans/view?id=saved'))
+    expect(mockedCreate).toHaveBeenCalledTimes(1)
+    expect(mockedActivate.mock.calls).toEqual([['saved'], ['saved']])
   })
 
   it('uses the FIQR card action labels', () => {

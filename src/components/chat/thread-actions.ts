@@ -41,9 +41,10 @@ const loggedType = (message: ChatMessage): string | null => {
 
 /** The user's next turn after `index`, and Geo's reply to it. */
 function followUp(messages: ChatMessage[], index: number) {
-  const user = messages.findIndex((m, i) => i > index && m.role === 'user')
-  if (user < 0) return { said: '', reply: undefined }
-  return { said: messages[user].content.trim(), reply: messages.slice(user + 1).find((m) => m.role === 'assistant') }
+  const user = messages[index + 1]
+  const reply = messages[index + 2]
+  if (user?.role !== 'user' || reply?.role !== 'assistant') return { said: '', reply: undefined }
+  return { said: user.content.trim(), reply }
 }
 
 /** One card per assistant message (or null), aligned with `messages`. */

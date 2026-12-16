@@ -104,6 +104,18 @@ export function TargetStepper({ label, macro, unit, value, step, onChange }: {
   )
 }
 
+export function ItemNameCell({ label, value, onChange }: { label: string; value: string; onChange: (name: string) => void }) {
+  return (
+    <input
+      type="text"
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="h-11 w-full min-w-0 rounded-[14px] bg-ink-04 px-3 text-body font-bold text-ink outline-none focus:shadow-[inset_0_0_0_2px_var(--color-ink)]"
+    />
+  )
+}
+
 /** A labelled number cell (Sets, Reps, kg; kcal and macros on a meal): 44 pt, tinted, typeable. */
 export function NumberCell({ label, value, onChange, ariaLabel, min = 0 }: { label: string; value: number | undefined; onChange: (value: number | undefined) => void; ariaLabel: string; min?: number }) {
   return (

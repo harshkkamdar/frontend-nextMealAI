@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { ActiveSwitch, AddButton, NameStep, NumberCell, RemoveButton, TargetStepper } from '@/components/plans/builder-fields'
+import { ActiveSwitch, AddButton, ItemNameCell, NameStep, NumberCell, RemoveButton, TargetStepper } from '@/components/plans/builder-fields'
 import { SearchSheet } from '@/components/plans/search-sheet'
 import { CARD } from '@/components/plans/spatial-parts'
 import { DateInput } from '@/components/ui/fiqr/date-input'
@@ -12,7 +12,7 @@ import { searchFoods } from '@/lib/api/foods.api'
 import type { FoodSearchResult } from '@/types/foods.types'
 import type { MealPlan, MealPlanDay, MealPlanMeal } from '@/types/plans.types'
 import { PlanBuilderStep } from '@/components/plans/plan-builder-step'
-import { stepErrors } from '@/components/plans/plan-builder-parts'
+import { isItemNameError, stepErrors } from '@/components/plans/plan-builder-parts'
 import { goBack } from '@/lib/navigation'
 import { Chip } from '@/components/ui/fiqr/chip'
 import { haptic } from '@/lib/platform/app'
@@ -160,7 +160,7 @@ export function MealPlanBuilder({ mode, initialPlan }: MealPlanBuilderProps) {
 
   async function handleSubmit() {
     if (!isValid) {
-      toast.error(errors[0])
+      toast.error(isItemNameError(errors[0]) ? 'Give every item a name.' : errors[0])
       return
     }
     setSubmitting(true)
@@ -235,7 +235,7 @@ export function MealPlanBuilder({ mode, initialPlan }: MealPlanBuilderProps) {
       why={copy.why}
       onBack={() => (step > 0 ? setStep(step - 1) : goBack(router, '/plans'))}
       cta={saveFailed && last ? 'Try again' : last ? (mode === 'create' ? 'Save plan' : 'Save changes') : 'Continue'}
-      canContinue={last ? isValid : blocking.length === 0}
+      canContinue={last ? errors.every(isItemNameError) : blocking.length === 0}
       busy={submitting}
       notice={saveFailed && last ? "That didn't save. Check your connection and try again." : current !== 'name' ? blocking[0] : undefined}
       onContinue={() => (last ? void handleSubmit() : setStep(step + 1))}
@@ -360,7 +360,7 @@ function MealRow({ meal, index, onPatch, onRemove }: { meal: DraftMeal; index: n
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-caption text-ink-65">{meal.type}</p>
-          <p className="text-body font-bold text-ink [overflow-wrap:anywhere]">{name}</p>
+          <ItemNameCell label={`Meal ${index + 1} name`} value={meal.name} onChange={(name) => onPatch({ name })} />
         </div>
         <RemoveButton label={`Remove ${name}`} onClick={onRemove} />
       </div>

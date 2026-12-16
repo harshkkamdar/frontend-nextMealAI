@@ -28,10 +28,10 @@ export default function GeneratingPage() {
     called.current = true
 
     async function generate() {
-      try {
-        await generatePlans()
-      } catch {
-        // Plan generation failed; the reveal screen says so and offers Geo.
+      const result = await generatePlans().catch(() => null)
+      if (!result?.success) {
+        depthTo(() => router.push('/onboarding/review?failed=1'), 0)
+        return
       }
       // Tick the items off in order once the work is really done, then move on.
       for (let i = 1; i <= ITEMS.length; i++) {

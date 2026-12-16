@@ -5,11 +5,17 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   updateProfile: vi.fn(),
   toastError: vi.fn(),
+  generatePlans: vi.fn(),
+  haptic: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mocks.push }),
+  useSearchParams: () => new URLSearchParams('failed=1'),
 }))
+
+vi.mock('@/lib/api/plans.api', () => ({ generatePlans: mocks.generatePlans }))
+vi.mock('@/lib/platform/app', () => ({ haptic: mocks.haptic }))
 
 vi.mock('@/lib/api/profile.api', () => ({
   updateProfile: (data: unknown) => mocks.updateProfile(data),
@@ -20,7 +26,23 @@ vi.mock('sonner', () => ({
 }))
 
 import ConsentPage from '@/app/onboarding/consent/page'
+import GeneratingPage from '@/app/onboarding/generating/page'
+import ReviewPage from '@/app/onboarding/review/page'
 import { useOnboardingStore } from '@/stores/onboarding.store'
+
+it.each(['rejection', 'success false'])('goes straight to the failure screen without ticks or success haptics on generation %s', async (failure) => {
+  mocks.push.mockClear()
+  mocks.haptic.mockClear()
+  if (failure === 'rejection') mocks.generatePlans.mockRejectedValueOnce(new Error('offline'))
+  else mocks.generatePlans.mockResolvedValueOnce({ success: false, plans: [] })
+  const { unmount } = render(<GeneratingPage />)
+  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/onboarding/review?failed=1'))
+  expect(screen.getAllByText('in progress')).toHaveLength(4)
+  expect(mocks.haptic).not.toHaveBeenCalledWith('success')
+  unmount()
+  render(<ReviewPage />)
+  expect(screen.getByText('Geo could not finish your plan')).toBeInTheDocument()
+})
 
 describe('ConsentPage', () => {
   beforeEach(() => {

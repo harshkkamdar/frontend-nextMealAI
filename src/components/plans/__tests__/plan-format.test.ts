@@ -1,7 +1,27 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { DraftPlans } from '@/components/plans/plan-overview-card'
+import type { Plan } from '@/types/plans.types'
 import { dayLetter, dayWeekday, formatDateRange, formatDayDate, nextTrainingDay, statusLabel } from '@/components/plans/plan-format'
 
 describe('plan formatting', () => {
+  it('lists each draft under Drafts and opens the selected plan even for duplicate names', () => {
+    const base = { user_id: 'u', content: { name: 'Spring' }, created_at: '2026-03-01', updated_at: '2026-03-01' }
+    const plans: Plan[] = [
+      { ...base, type: 'meal', id: 'active', status: 'active' },
+      { ...base, type: 'meal', id: 'first', status: 'draft' },
+      { ...base, type: 'meal', id: 'second', status: 'draft' },
+      { ...base, type: 'workout', id: 'third', status: 'draft' },
+      { ...base, type: 'workout', id: 'earlier', status: 'completed' },
+    ]
+    const onOpen = vi.fn()
+    render(createElement(DraftPlans, { plans, onOpen }))
+    const rows = within(screen.getByRole('region', { name: 'Drafts' })).getAllByRole('button')
+    rows.forEach((row) => fireEvent.click(row))
+    expect(onOpen.mock.calls.map(([plan]) => plan.id)).toEqual(['first', 'second', 'third'])
+  })
+
   it('formats compact date ranges and day pills', () => {
     expect(formatDateRange('2026-09-15', '2026-10-12')).toBe('15 Sep – 12 Oct')
     expect(formatDayDate('2026-09-15', 0)).toBe('Tue 15')

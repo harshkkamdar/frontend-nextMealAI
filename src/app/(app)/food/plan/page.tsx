@@ -1,10 +1,11 @@
 'use client'
 
 import { useCallback } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { PushedHeader } from '@/components/layout/screen-header'
 import { MACRO_HUES, SplitBar, macroSplit, type Targets } from '@/components/diary/plan-parts'
-import { INK_BUTTON } from '@/components/plans/spatial-parts'
+import { INK_BUTTON, SOFT_BUTTON } from '@/components/plans/spatial-parts'
 import { OfflineBand } from '@/components/shared/offline-band'
 import { ChevronRightIcon } from '@/components/ui/fiqr/icons'
 import { ErrorState } from '@/components/ui/fiqr/error-state'
@@ -122,7 +123,9 @@ export default function NutritionPlanPage() {
             {plan ? 'Ask Geo to change it' : 'Build a plan with Geo'}
           </button>
 
-          {plan ? <div className="mt-2.5"><FullPlanRow onOpen={() => router.push(`/plans/view?id=${plan.id}`)} /></div> : null}
+          {plan ? <div className="mt-2.5"><FullPlanRow onOpen={() => router.push(`/plans/view?id=${plan.id}`)} /></div> : (
+            <Link href="/plans/new/meal" className={`${SOFT_BUTTON} mt-2.5`}>Build one yourself</Link>
+          )}
         </div>
       )}
     </div>

@@ -3,14 +3,14 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { ActiveSwitch, AddButton, NameStep, NumberCell, RemoveButton } from '@/components/plans/builder-fields'
+import { ActiveSwitch, AddButton, ItemNameCell, NameStep, NumberCell, RemoveButton } from '@/components/plans/builder-fields'
 import { SearchSheet } from '@/components/plans/search-sheet'
 import { CARD } from '@/components/plans/spatial-parts'
 import { createPlan, updatePlan, activatePlan } from '@/lib/api/plans.api'
 import { searchExercises, type ExerciseSearchResult } from '@/lib/api/exercises.api'
 import type { WorkoutPlan, WorkoutPlanDay, WorkoutExercise } from '@/types/plans.types'
 import { PlanBuilderStep } from '@/components/plans/plan-builder-step'
-import { stepErrors } from '@/components/plans/plan-builder-parts'
+import { isItemNameError, stepErrors } from '@/components/plans/plan-builder-parts'
 import { goBack } from '@/lib/navigation'
 import { haptic } from '@/lib/platform/app'
 
@@ -151,7 +151,7 @@ export function WorkoutPlanBuilder({ mode, initialPlan }: WorkoutPlanBuilderProp
 
   async function handleSubmit() {
     if (!isValid) {
-      toast.error(errors[0])
+      toast.error(isItemNameError(errors[0]) ? 'Give every item a name.' : errors[0])
       return
     }
     setSubmitting(true)
@@ -222,7 +222,7 @@ export function WorkoutPlanBuilder({ mode, initialPlan }: WorkoutPlanBuilderProp
       why={copy.why}
       onBack={() => (step > 0 ? setStep(step - 1) : goBack(router, '/plans'))}
       cta={saveFailed && last ? 'Try again' : last ? (mode === 'create' ? 'Save program' : 'Save changes') : 'Continue'}
-      canContinue={last ? isValid : blocking.length === 0}
+      canContinue={last ? errors.every(isItemNameError) : blocking.length === 0}
       busy={submitting}
       notice={saveFailed && last ? "That didn't save. Check your connection and try again." : current === 'days' ? blocking[0] : undefined}
       onContinue={() => (last ? void handleSubmit() : setStep(step + 1))}
@@ -339,7 +339,7 @@ function ExerciseRow({ exercise, index, onPatch, onRemove }: { exercise: DraftEx
   return (
     <div className="border-t border-ink-06 px-4 py-2.5">
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 text-body font-bold text-ink [overflow-wrap:anywhere]">{name}</p>
+        <ItemNameCell label={`Exercise ${index + 1} name`} value={exercise.name} onChange={(name) => onPatch({ name })} />
         <RemoveButton label={`Remove ${name}`} onClick={onRemove} />
       </div>
       <div className="mt-1.5 grid grid-cols-3 gap-1.5">
