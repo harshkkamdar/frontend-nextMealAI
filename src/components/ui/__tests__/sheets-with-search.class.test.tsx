@@ -26,7 +26,7 @@ it('gives each search sheet a fixed height before the iPhone keyboard opens', ()
   const contentSized: string[] = []
   const fixed: string[] = []
   for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
-    if (!file.endsWith('.tsx')) continue
+    if (!file.endsWith('.tsx') || file.includes('__tests__')) continue
     const source = readFileSync(join('src', file), 'utf8')
     if (!source.includes('<BottomSheet')) continue
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)

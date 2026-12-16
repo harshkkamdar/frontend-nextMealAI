@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion'
 import { holdSheetDepth, releaseSheetDepth } from '@/lib/depth'
 import { reducedFade, spring } from '@/lib/motion'
+import { SHEET_BOTTOM, useKeyboardInset } from '@/lib/use-keyboard-inset'
 
 /** Resolves a CSS length (custom properties and env() included) to pixels. */
 function cssLengthPx(length: string): number {
@@ -62,6 +63,7 @@ export function ResizableSheet({
   // Floats forward: grows from 0.92 to full size as it rises, from its bottom edge (spatial mock).
   const scale = useTransform(() => (reduce ? 1 : 0.92 + 0.08 * travel.get()))
   const drag = useRef<{ startY: number; startH: number; lastY: number; lastT: number; v: number } | null>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const closing = useRef(false)
   const mounted = useRef(false)
 
@@ -171,6 +173,9 @@ export function ResizableSheet({
     animate(y, 0, reduce ? { duration: 0 } : { ...spring.sheet, velocity: d.v })
   }
 
+  // The composer is pinned to the sheet's bottom edge, so lift the sheet over the iPhone keyboard.
+  useKeyboardInset(sheetRef, render)
+
   if (!render) return null
 
   // Portalled to body: inside a page it would step back (and scale) with the page behind it.
@@ -179,11 +184,12 @@ export function ResizableSheet({
       {/* The dim covers everything, the tab bar included (it sits at z 50). */}
       <motion.div onClick={onClose} style={{ opacity: dim }} className="absolute inset-0 bg-ink/30" />
       <motion.div
+        ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
-        style={{ height, y, scale, originY: 1, opacity: reduce ? fade : 1 }}
-        className="bg-cream absolute inset-x-2 bottom-[var(--nav-clearance)] z-[70] mx-auto flex max-w-[calc(28rem-16px)] flex-col overflow-hidden rounded-[28px] shadow-[0_-8px_24px_rgba(17,28,53,.12)]"
+        style={{ height, y, scale, originY: 1, opacity: reduce ? fade : 1, bottom: SHEET_BOTTOM, maxHeight: 'calc(var(--vvh, 100vh) - 16px)' }}
+        className="bg-cream absolute inset-x-2 z-[70] mx-auto flex max-w-[calc(28rem-16px)] flex-col overflow-hidden rounded-[28px] shadow-[0_-8px_24px_rgba(17,28,53,.12)]"
       >
         <div
           onPointerDown={onPointerDown}

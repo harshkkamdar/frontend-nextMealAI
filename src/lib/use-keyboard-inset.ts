@@ -1,0 +1,28 @@
+import { type RefObject, useEffect } from 'react'
+
+/**
+ * iOS keyboard: the layout viewport keeps its height, so a bottom-fixed sheet ends up under the keyboard. While
+ * `active`, writes the keyboard height (--kb) and the visible height (--vvh) onto `ref` from the visual viewport,
+ * for the sheet's bottom and max-height to read. Never measures the sheet, so a sheet still sliding in can't skew it.
+ */
+export function useKeyboardInset(ref: RefObject<HTMLElement | null>, active: boolean) {
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!active || !vv) return
+    const update = () => {
+      ref.current?.style.setProperty('--kb', `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`)
+      ref.current?.style.setProperty('--vvh', `${vv.height}px`)
+    }
+    const frame = requestAnimationFrame(update)
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      cancelAnimationFrame(frame)
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [ref, active])
+}
+
+/** Sits a sheet 8 pt above the keyboard when it is open, else on the nav clearance. */
+export const SHEET_BOTTOM = 'max(var(--nav-clearance), calc(var(--kb, 0px) + 8px))'

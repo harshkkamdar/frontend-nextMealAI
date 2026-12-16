@@ -1,0 +1,40 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { act, render, screen } from '@testing-library/react'
+import { expect, it } from 'vitest'
+import { BottomSheet } from '../bottom-sheet'
+import { ResizableSheet } from '../resizable-sheet'
+
+// Class: on iPhone, vaul's repositionInputs measured the sheet while it slid in and pinned that height inline,
+// so sheets whose input autofocuses opened invisible and stayed half-height after the keyboard closed.
+it('keeps vaul behind BottomSheet with its input repositioning off', () => {
+  const vaulUsers = readdirSync('src', { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__'))
+    .filter((file) => /from ['"]vaul['"]/.test(readFileSync(join('src', file), 'utf8')))
+  expect(vaulUsers).toEqual(['components/ui/bottom-sheet.tsx'])
+  expect(readFileSync('src/components/ui/bottom-sheet.tsx', 'utf8')).toContain('repositionInputs={false}')
+})
+
+it.each([
+  ['BottomSheet', BottomSheet],
+  ['ResizableSheet', ResizableSheet],
+])('%s sits on the keyboard from the visible viewport, and back down when it closes', (_, Sheet) => {
+  const viewport = Object.assign(new EventTarget(), { height: 874, offsetTop: 0 })
+  Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true })
+  Object.defineProperty(window, 'innerHeight', { value: 874, configurable: true })
+  render(<Sheet open onClose={() => {}} ariaLabel="Add to day 1"><input autoFocus /></Sheet>)
+  const sheet = screen.getByRole('dialog')
+  expect(sheet.style.bottom).toContain('var(--kb')
+
+  act(() => { viewport.height = 500; viewport.dispatchEvent(new Event('resize')) })
+  expect(sheet.style.getPropertyValue('--kb')).toBe('374px')
+  expect(sheet.style.getPropertyValue('--vvh')).toBe('500px')
+
+  // iOS can also pan the visible area up instead of only shrinking it.
+  act(() => { viewport.offsetTop = 60; viewport.dispatchEvent(new Event('scroll')) })
+  expect(sheet.style.getPropertyValue('--kb')).toBe('314px')
+
+  act(() => { viewport.height = 874; viewport.offsetTop = 0; viewport.dispatchEvent(new Event('resize')) })
+  expect(sheet.style.getPropertyValue('--kb')).toBe('0px')
+  expect(sheet.style.getPropertyValue('--vvh')).toBe('874px')
+})
