@@ -86,6 +86,7 @@ export function PhotoResult({ file, meal, localDate, onRetake, onSearch, onGeo, 
 
   const log = async () => {
     if (!estimate || kept.length === 0 || logging) return
+    if (kept.some((item) => !item.name.trim())) { toast.error('Give each item a name.'); return }
     if (estimate.expires_at && Date.parse(estimate.expires_at) < Date.now()) { setPhase('expired'); return }
     setLogging(true)
     try {
@@ -200,7 +201,7 @@ export function PhotoResult({ file, meal, localDate, onRetake, onSearch, onGeo, 
               {items.map((item, index) => {
                 const m = photoItemMacros(item)
                 return (
-                  <li key={`${item.name}-${index}`} className="border-b border-ink-06 px-4 pb-2 pt-3 last:border-b-0">
+                  <li key={index} className="border-b border-ink-06 px-4 pb-2 pt-3 last:border-b-0">
                     <div className="flex items-start gap-3">
                       <div className="min-w-0 flex-1">
                         <p className={`text-body-sm font-semibold leading-snug ${item.removed ? 'text-ink-65 line-through' : 'text-ink'}`}>{item.name}</p>
@@ -253,6 +254,15 @@ export function PhotoResult({ file, meal, localDate, onRetake, onSearch, onGeo, 
                     </div>
                     {!item.removed && editingItems.includes(index) ? (
                       <div className="mt-2 grid grid-cols-4 gap-2">
+                        <label className="col-span-4 rounded-[14px] bg-ink-04 px-2 pb-0.5 pt-2 focus-within:outline focus-within:outline-[1.5px] focus-within:outline-ink">
+                          <span className="block text-label text-ink-65">Name</span>
+                          <input
+                            type="text"
+                            value={item.name}
+                            onChange={(event) => set(index, { ...item, name: event.target.value })}
+                            className="h-11 w-full bg-transparent text-body font-bold text-ink outline-none"
+                          />
+                        </label>
                         {(['calories', 'protein', 'carbs', 'fat'] as const).map((key) => (
                           <label key={key} className="rounded-[14px] bg-ink-04 px-2 pb-0.5 pt-2 text-center focus-within:outline focus-within:outline-[1.5px] focus-within:outline-ink">
                             <span className="block text-label text-ink-65">{key === 'calories' ? 'Calories' : `${key.charAt(0).toUpperCase()}${key.slice(1)} g`}</span>
@@ -269,7 +279,7 @@ export function PhotoResult({ file, meal, localDate, onRetake, onSearch, onGeo, 
                       </div>
                     ) : !item.removed ? (
                       <button type="button" onClick={() => setEditingItems((current) => [...current, index])} className="-ml-1 min-h-11 px-1 text-body-sm font-semibold text-ink-80 underline decoration-ink-35 underline-offset-4">
-                        Edit numbers
+                        Edit name and numbers
                       </button>
                     ) : null}
                   </li>

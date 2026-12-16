@@ -241,7 +241,7 @@ describe('FoodLogForm', () => {
     const grams = screen.getByLabelText('Chicken, grams')
     fireEvent.change(grams, { target: { value: '150' } })
     const chicken = grams.closest('li') as HTMLElement
-    fireEvent.click(within(chicken).getByRole('button', { name: 'Edit numbers' }))
+    fireEvent.click(within(chicken).getByRole('button', { name: 'Edit name and numbers' }))
     fireEvent.change(within(chicken).getByLabelText('Protein g'), { target: { value: '30' } })
     fireEvent.click(screen.getByRole('button', { name: 'Leave out Sauce' }))
     fireEvent.click(screen.getByRole('button', { name: 'Log 1 item to Lunch' }))
@@ -252,6 +252,41 @@ describe('FoodLogForm', () => {
     expect(opts).toEqual({ meal_type: 'lunch', local_date: '2026-10-25' })
     expect(mocks.updateLog).not.toHaveBeenCalled()
     expect(mocks.back).toHaveBeenCalled()
+  })
+
+  it('photo: renaming Unnamed food sends Sushi roll as the item name', async () => {
+    mocks.searchParamsStr = 'meal=lunch'
+    mocks.estimate.mockResolvedValueOnce({ ...ESTIMATE, items: [{ ...ESTIMATE.items[0], name: 'Unnamed food' }] })
+    mocks.logFromEstimate.mockResolvedValueOnce({ log: { id: 'log-9', payload: { meal_type: 'lunch' } } })
+    const { container } = render(<FoodLogForm />)
+    pickPhoto(container)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit name and numbers' }))
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    expect(name).toHaveValue('Unnamed food')
+    name.focus()
+    fireEvent.change(name, { target: { value: 'Sushi roll' } })
+    expect(name).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Log 1 item to Lunch' }))
+    await waitFor(() => expect(mocks.logFromEstimate).toHaveBeenCalledTimes(1))
+    expect(mocks.logFromEstimate.mock.calls[0][1].items).toEqual([expect.objectContaining({ name: 'Sushi roll' })])
+  })
+
+  it('photo: a blank name blocks logging unless the item is left out', async () => {
+    mocks.searchParamsStr = 'meal=lunch'
+    mocks.estimate.mockResolvedValueOnce(ESTIMATE)
+    mocks.logFromEstimate.mockResolvedValueOnce({ log: { id: 'log-9', payload: { meal_type: 'lunch' } } })
+    const { container } = render(<FoodLogForm />)
+    pickPhoto(container)
+    const sauce = within((await screen.findByText('Sauce')).closest('li') as HTMLElement)
+    fireEvent.click(sauce.getByRole('button', { name: 'Edit name and numbers' }))
+    fireEvent.change(sauce.getByLabelText('Name'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Log 2 items to Lunch' }))
+    expect(mocks.toastError).toHaveBeenCalledWith('Give each item a name.')
+    expect(mocks.logFromEstimate).not.toHaveBeenCalled()
+    fireEvent.click(sauce.getByRole('button', { name: 'Leave out' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Log 1 item to Lunch' }))
+    await waitFor(() => expect(mocks.logFromEstimate).toHaveBeenCalledTimes(1))
+    expect(mocks.logFromEstimate.mock.calls[0][1].items).toEqual([expect.objectContaining({ name: 'Chicken' })])
   })
 
   it('photo: a failed fallback meal PATCH shows the filing error instead of success', async () => {

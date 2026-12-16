@@ -106,6 +106,25 @@ describe('Train: starting a workout', () => {
   })
 })
 
+describe('Train plan builder', () => {
+  it('opens the builder from Build a new plan alongside View full plan', async () => {
+    render(<ActivityPage />)
+    expect(await screen.findByRole('heading', { name: 'Program' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View full plan' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Build a new plan' }))
+    expect(mocks.push).toHaveBeenCalledWith('/plans/new/workout')
+  })
+
+  it('opens the builder from Build a plan when there is no workout plan', async () => {
+    mocks.getPlans.mockResolvedValue([])
+    render(<ActivityPage />)
+    expect(await screen.findByRole('heading', { name: 'Program' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'View full plan' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Build a plan' }))
+    expect(mocks.push).toHaveBeenCalledWith('/plans/new/workout')
+  })
+})
+
 describe('Train calendar', () => {
   it('says what is planned on a planned day instead of "No workout"', async () => {
     render(<ActivityPage />)

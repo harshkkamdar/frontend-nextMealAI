@@ -220,15 +220,20 @@ export default function ActivityPage() {
             <VolumeCard perDay={perDay} labels={week.map(shortDay)} todayIndex={week.indexOf(today)} sessions={sessionsThisWeek} planned={plannedSessions} first={first} />
           </Enter>
 
-          {workoutPlan ? (
-            <section ref={programRef} className="scroll-mt-24">
-              <SectionTitle trailing={days.length ? `Day ${nextIdx + 1} of ${days.length}` : undefined}>Program</SectionTitle>
-              <ProgramCard days={days} nextIdx={nextIdx} first={first} />
-              <button type="button" onClick={() => router.push(`/plans/view?id=${workoutPlan.id}`)} className="mt-1 flex min-h-11 items-center gap-1 px-2 text-[15px] font-semibold text-ink active:opacity-60">
-                View full plan <ChevronRightIcon className="size-4" />
-              </button>
-            </section>
-          ) : null}
+          <section ref={programRef} className="scroll-mt-24">
+            <SectionTitle trailing={days.length ? `Day ${nextIdx + 1} of ${days.length}` : undefined}>Program</SectionTitle>
+            {workoutPlan ? (
+              <>
+                <ProgramCard days={days} nextIdx={nextIdx} first={first} />
+                <button type="button" onClick={() => router.push(`/plans/view?id=${workoutPlan.id}`)} className="mt-1 flex min-h-11 items-center gap-1 px-2 text-[15px] font-semibold text-ink active:opacity-60">
+                  View full plan <ChevronRightIcon className="size-4" />
+                </button>
+              </>
+            ) : null}
+            <button type="button" onClick={() => router.push('/plans/new/workout')} className="mt-1 flex min-h-11 items-center gap-1 px-2 text-[15px] font-semibold text-ink active:opacity-60">
+              {workoutPlan ? 'Build a new plan' : 'Build a plan'} <ChevronRightIcon className="size-4" />
+            </button>
+          </section>
 
           <section>
             <SectionTitle>History</SectionTitle>
