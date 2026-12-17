@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Minus, Plus, RotateCcw, X } from 'lucide-react'
@@ -15,6 +15,7 @@ import { formatMacroKcal } from '@/lib/macros'
 import { reducedFade, spring } from '@/lib/motion'
 import { haptic } from '@/lib/platform/app'
 import { useOnline } from '@/lib/platform/network'
+import { KEYBOARD_BOTTOM, useKeyboardInset } from '@/lib/use-keyboard-inset'
 import { useComposerStore } from '@/stores/composer.store'
 import { cn } from '@/lib/utils'
 import { ApiException } from '@/types/api.types'
@@ -53,6 +54,9 @@ export function PhotoResult({ file, meal, localDate, onRetake, onSearch, onGeo, 
     return () => reader.abort()
   }, [file])
   const [phase, setPhase] = useState<Phase>(online ? 'reading' : 'offline')
+  // The Log button rides on the keyboard while an amount or name is being typed (iPhone).
+  const logBar = useRef<HTMLDivElement>(null)
+  useKeyboardInset(logBar, phase === 'result')
   const [estimate, setEstimate] = useState<FoodEstimate | null>(null)
   const [items, setItems] = useState<PhotoItem[]>([])
   const [attempt, setAttempt] = useState(0)
@@ -339,7 +343,9 @@ export function PhotoResult({ file, meal, localDate, onRetake, onSearch, onGeo, 
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
           transition={reduce ? reducedFade : spring.sheet}
-          className="fixed inset-x-0 bottom-0 z-30 pb-[calc(12px+var(--safe-bottom))] pt-3"
+          ref={logBar}
+          style={{ bottom: KEYBOARD_BOTTOM }}
+          className="fixed inset-x-0 z-30 pb-[calc(12px+var(--safe-bottom))] pt-3"
         >
           <div className="mx-auto w-full max-w-md px-gutter">
             <PrimaryButton type="button" onClick={() => void log()} disabled={logging || kept.length === 0} aria-busy={logging} className="shadow-[var(--shadow-action)]">

@@ -146,7 +146,7 @@ export function FoodItemSheet({ food, onClose, onAdd, onLogNow }: {
               onBlur={() => setServingsInput(amountText(servings))}
               className="w-[4ch] bg-transparent text-right text-body-sm font-bold text-ink outline-none tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
             />
-            <span className="text-caption font-semibold text-ink-65">servings · {amountText(grams)} g</span>
+            <span className="text-caption font-semibold text-ink-65">{servings === 1 ? 'serving' : 'servings'} · {amountText(grams)} g</span>
           </label>
           <button type="button" aria-label="More servings" onClick={() => stepServings(1)} className="grid size-11 shrink-0 place-items-center rounded-full bg-ink-06 text-ink transition-transform active:scale-[.92]">
             <Plus aria-hidden="true" className="size-4" />

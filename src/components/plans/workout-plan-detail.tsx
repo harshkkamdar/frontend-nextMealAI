@@ -11,7 +11,7 @@ import { ChevronRightIcon, PlayFill } from '@/components/ui/fiqr/icons'
 import { activatePlan } from '@/lib/api/plans.api'
 import { reducedFade, spring } from '@/lib/motion'
 import { haptic } from '@/lib/platform/app'
-import { cn } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 import type { WorkoutExercise, WorkoutPlan } from '@/types/plans.types'
 import { useStartWorkout } from '@/components/workout/use-start-workout'
 
@@ -19,8 +19,8 @@ export function formatExerciseDetail(exercise: Omit<WorkoutExercise, 'reps'> & {
   const parts: string[] = []
   const reps = typeof exercise.reps === 'string' ? exercise.reps.replace(/(?<=\d)-(?=\d)/g, '–') : exercise.reps
   if (exercise.sets && reps) parts.push(`${exercise.sets} × ${reps}`)
-  else if (exercise.sets) parts.push(`${exercise.sets} sets`)
-  else if (reps) parts.push(`${reps} reps`)
+  else if (exercise.sets) parts.push(plural(exercise.sets, 'set'))
+  else if (reps) parts.push(typeof reps === 'number' ? plural(reps, 'rep') : `${reps} reps`)
   const weight = exercise.weight ?? exercise.weight_kg
   if (weight != null) parts.push(`${weight} kg`)
   if (exercise.duration_seconds) parts.push(`${exercise.duration_seconds} s`)

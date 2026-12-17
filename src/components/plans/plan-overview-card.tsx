@@ -3,7 +3,7 @@
 import { ChevronRightIcon } from '@/components/ui/fiqr/icons'
 import { dayLetter, dayWeekday, draftPlans, formatDateRange, nextTrainingDay } from '@/components/plans/plan-format'
 import { CARD, HueDot, SectionHeading } from '@/components/plans/spatial-parts'
-import { cn } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 import type { MealPlan, Plan, WorkoutPlan } from '@/types/plans.types'
 
 export { CARD }
@@ -24,7 +24,7 @@ export function timeLeft(endDate: string | undefined, today = new Date()): strin
   if (days < 0) return null
   if (days === 0) return 'Ends today'
   if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} left`
-  return `${Math.round(days / 7)} weeks left`
+  return `${plural(Math.round(days / 7), 'week')} left`
 }
 
 const TITLE = 'line-clamp-2 text-[20px] font-[750] leading-[1.15] tracking-[-0.015em] text-ink [overflow-wrap:anywhere]'

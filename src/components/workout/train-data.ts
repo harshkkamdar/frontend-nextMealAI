@@ -1,4 +1,5 @@
 import { todayLocalISO } from '@/lib/timezone'
+import { plural } from '@/lib/utils'
 import { repsToRecord } from '@/lib/workout-session'
 import { addDays } from '@/components/ui/fiqr/week-strip'
 import type { WorkoutExercise, WorkoutPlanDay } from '@/types/plans.types'
@@ -14,8 +15,8 @@ export function formatExDetail(ex: Partial<WorkoutExercise> | null | undefined):
   const kg = ex?.weight ?? ex?.weight_kg
   const rest = `${kg != null ? ` · ${formatKg(kg)} kg` : ''}${rs ? ` · ${rs < 60 ? `${rs}s` : `${Math.floor(rs / 60)}m${rs % 60 ? ` ${rs % 60}s` : ''}`} rest` : ''}`
   if (validSets && validReps) return `${ex!.sets} × ${repsStr}${rest}`
-  if (validSets) return `${ex!.sets} sets${rest}`
-  if (validReps) return `${repsStr} reps${rest}`
+  if (validSets) return `${plural(ex!.sets as number, 'set')}${rest}`
+  if (validReps) return `${repsStr === '1' ? '1 rep' : `${repsStr} reps`}${rest}`
   return ''
 }
 
@@ -140,7 +141,7 @@ export function upNextText(exercises: SessionExercise[], current: number): strin
   const set = exercise.sets[next.set]
   const weight = setWeight(set)
   const timed = exercise.duration_seconds ? `${setSeconds(set, exercise)} s` : null
-  const line = `set ${next.set + 1} · ${weight == null ? timed ?? `${setReps(set)} reps` : `${formatKg(weight)} kg × ${timed ?? setReps(set)}`}`
+  const line = `set ${next.set + 1} · ${weight == null ? timed ?? plural(setReps(set), 'rep') : `${formatKg(weight)} kg × ${timed ?? setReps(set)}`}`
   return next.exercise === current && next.set > 0 ? line : `${exercises[next.exercise].name}, ${line}`
 }
 

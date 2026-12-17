@@ -15,7 +15,7 @@ import { useUIStore } from '@/stores/ui.store'
 import { searchFoods, updateFood, saveFood, getRecentFoods } from '@/lib/api/foods.api'
 import { createLog, createLogs, updateLog, deleteLog, type LogPayloadPatch } from '@/lib/api/logs.api'
 import { haptic } from '@/lib/platform/app'
-import { cn } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 import type { CreateLogInput } from '@/types/logs.types'
 import { formatMacroGrams, formatMacroKcal, quantizeMacros } from '@/lib/macros'
 import type { FoodSearchResult } from '@/types/foods.types'
@@ -450,7 +450,7 @@ export function FoodSearchSheet({ isOpen, onClose, mealType, onFoodLogged, logDa
         toastLogged(
           items.length === 1
             ? `${(items[0].payload as FoodPayload).food_name} logged`
-            : `Logged ${created.length} items`,
+            : `Logged ${plural(created.length, 'item')}`,
           created.map((log) => log.diet_warning),
         )
       } else if (created.length > 0) {

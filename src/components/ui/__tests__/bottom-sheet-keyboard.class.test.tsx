@@ -38,3 +38,21 @@ it.each([
   expect(sheet.style.getPropertyValue('--kb')).toBe('0px')
   expect(sheet.style.getPropertyValue('--vvh')).toBe('874px')
 })
+
+// Class: a bar fixed to the screen's bottom edge (Save on Weight) sits under the iPhone keyboard. Bars ride on it via
+// KEYBOARD_BOTTOM; the ones below stay docked on purpose.
+const DOCKED = {
+  'components/layout/tab-bar.tsx': 'hidden while typing',
+  'app/(app)/train/session/page.tsx': 'docked so it never floats over the sets',
+  'app/(app)/chat/session/page.tsx': 'the composer is the focused field, which Safari keeps in view',
+  'components/admin/UserDetailSheet.tsx': 'a full-height side panel, not a bar',
+}
+it('rides every bottom-fixed bar on the keyboard', () => {
+  const bars = readdirSync('src', { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx$/.test(file) && !file.includes('__tests__') && !(file in DOCKED))
+    .filter((file) => /fixed[^"'`]*\bbottom-0\b|\bbottom-0\b[^"'`]*fixed/.test(readFileSync(join('src', file), 'utf8')))
+  expect(bars).toEqual([])
+  for (const file of ['components/logs/manual-log-shell.tsx', 'components/logs/photo-result.tsx', 'components/onboarding/onboarding-step.tsx']) {
+    expect(readFileSync(join('src', file), 'utf8')).toContain('bottom: KEYBOARD_BOTTOM')
+  }
+})

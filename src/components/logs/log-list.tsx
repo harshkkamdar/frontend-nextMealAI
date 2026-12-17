@@ -10,7 +10,7 @@ import { OfflineBand } from '@/components/shared/offline-band'
 import { formatMacroKcal } from '@/lib/macros'
 import type { Log, LogType, FoodPayload, WorkoutPayload, SleepPayload, MoodPayload, EnergyPayload, WaterPayload, WeightPayload, StepsPayload } from '@/types/logs.types'
 import { haptic } from '@/lib/platform/app'
-import { cn } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 import { CARD, Chips, LIST, RowsSkeleton } from './log-ui'
 import { clockTime, groupLogsByDay } from './log-math'
 
@@ -72,14 +72,14 @@ function getLogDescription(log: Log): string {
     }
     case 'water': {
       const w = log.payload as WaterPayload
-      return `${w.glasses ?? 0} glasses`
+      return `${w.glasses ?? 0} glass${w.glasses === 1 ? '' : 'es'}`
     }
     case 'weight':
       return `${(log.payload as WeightPayload).weight_kg} kg`
     case 'mood':
       return `Mood ${(log.payload as MoodPayload).rating} of 10`
     case 'sleep':
-      return `${(log.payload as SleepPayload).hours} hours asleep`
+      return `${plural((log.payload as SleepPayload).hours, 'hour')} asleep`
     case 'energy':
       return `Energy ${(log.payload as EnergyPayload).rating} of 10`
     case 'steps':

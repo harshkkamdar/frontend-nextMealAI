@@ -15,7 +15,7 @@ import { submitFitnessOnboarding, submitNutritionOnboarding, submitPersonalOnboa
 import { haptic } from '@/lib/platform/app'
 import { ageOn, nextInModule, previousRoute, progressOf, routeOf, STEPS, stepsFor, visibleSteps, type OnboardingModule, type StepId } from '@/lib/onboarding-steps'
 import { useOnboardingDraft, type OnboardingDraft } from '@/stores/onboarding-draft.store'
-import { cn } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 import type { ActivityLevel, DietaryStyle, ExperienceLevel, PrimaryGoal, Sex } from '@/types/profile.types'
 
 const SEX: Option<Sex>[] = [
@@ -308,7 +308,7 @@ export function OnboardingFlow({ module }: { module: OnboardingModule }) {
       const weeks = delta === 0 ? null : weeksAt(delta, losing ? 0.5 : 0.25)
       const headline = delta === 0
         ? 'Holding steady is a plan too.'
-        : `${Math.abs(delta).toFixed(1)} kg is about ${weeks} weeks at a steady pace.`
+        : `${Math.abs(delta).toFixed(1)} kg is about ${plural(weeks ?? 0, 'week')} at a steady pace.`
       const body = losing
         ? 'A steady half a kilo a week is easier to stick with. Geo sets your calories for it and adjusts them at every weekly check-in.'
         : delta > 0
