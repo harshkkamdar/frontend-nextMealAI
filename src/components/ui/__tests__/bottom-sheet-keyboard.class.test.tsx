@@ -22,6 +22,7 @@ it.each([
   const viewport = Object.assign(new EventTarget(), { height: 874, offsetTop: 0 })
   Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true })
   Object.defineProperty(window, 'innerHeight', { value: 874, configurable: true })
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 874, configurable: true })
   render(<Sheet open onClose={() => {}} ariaLabel="Add to day 1"><input autoFocus /></Sheet>)
   const sheet = screen.getByRole('dialog')
   expect(sheet.style.bottom).toContain('var(--kb')
@@ -30,8 +31,13 @@ it.each([
   expect(sheet.style.getPropertyValue('--kb')).toBe('374px')
   expect(sheet.style.getPropertyValue('--vvh')).toBe('500px')
 
-  // iOS can also pan the visible area up instead of only shrinking it.
-  act(() => { viewport.offsetTop = 60; viewport.dispatchEvent(new Event('scroll')) })
+  // iOS can also pan the visible area up instead of only shrinking it, and Safari then shrinks innerHeight by the same
+  // amount (measured: clientHeight 714, innerHeight 561, offsetTop 153), so innerHeight can't be the page height.
+  act(() => {
+    viewport.offsetTop = 60
+    Object.defineProperty(window, 'innerHeight', { value: 814, configurable: true })
+    viewport.dispatchEvent(new Event('scroll'))
+  })
   expect(sheet.style.getPropertyValue('--kb')).toBe('314px')
 
   act(() => { viewport.height = 874; viewport.offsetTop = 0; viewport.dispatchEvent(new Event('resize')) })

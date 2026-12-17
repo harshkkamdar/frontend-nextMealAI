@@ -10,7 +10,10 @@ export function useKeyboardInset(ref: RefObject<HTMLElement | null>, active: boo
     const vv = window.visualViewport
     if (!active || !vv) return
     const update = () => {
-      ref.current?.style.setProperty('--kb', `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`)
+      // Not innerHeight: with the keyboard open, iOS Safari shrinks it by however far the page has scrolled, so a
+      // scrolled page (Weight with Notes focused) measured a 24 px keyboard instead of 177 px (iOS 27 simulator).
+      const page = document.documentElement.clientHeight
+      ref.current?.style.setProperty('--kb', `${Math.max(0, page - vv.height - vv.offsetTop)}px`)
       ref.current?.style.setProperty('--vvh', `${vv.height}px`)
     }
     const frame = requestAnimationFrame(update)
