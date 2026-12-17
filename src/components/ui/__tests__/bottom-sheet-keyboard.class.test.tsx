@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { BottomSheet } from '../bottom-sheet'
 import { ResizableSheet } from '../resizable-sheet'
+import { useTyping } from '@/lib/use-typing'
 
 // Class: on iPhone, vaul's repositionInputs measured the sheet while it slid in and pinned that height inline,
 // so sheets whose input autofocuses opened invisible and stayed half-height after the keyboard closed.
@@ -45,20 +46,41 @@ it.each([
   expect(sheet.style.getPropertyValue('--vvh')).toBe('874px')
 })
 
-// Class: a bar fixed to the screen's bottom edge (Save on Weight) sits under the iPhone keyboard. Bars ride on it via
-// KEYBOARD_BOTTOM; the ones below stay docked on purpose.
+// Class: a bar fixed to the screen's bottom edge (Save on Weight) sits under the iPhone keyboard's floating ✓ toolbar,
+// which visualViewport doesn't report. Bars step aside while typing (useTyping); the ones below stay docked on purpose.
 const DOCKED = {
-  'components/layout/tab-bar.tsx': 'hidden while typing',
+  'components/layout/tab-bar.tsx': 'goes behind the keyboard with the page',
   'app/(app)/train/session/page.tsx': 'docked so it never floats over the sets',
   'app/(app)/chat/session/page.tsx': 'the composer is the focused field, which Safari keeps in view',
   'components/admin/UserDetailSheet.tsx': 'a full-height side panel, not a bar',
 }
-it('rides every bottom-fixed bar on the keyboard', () => {
+it('steps every bottom-fixed bar aside while the keyboard is up', () => {
   const bars = readdirSync('src', { recursive: true, encoding: 'utf8' })
     .filter((file) => /\.tsx$/.test(file) && !file.includes('__tests__') && !(file in DOCKED))
-    .filter((file) => /fixed[^"'`]*\bbottom-0\b|\bbottom-0\b[^"'`]*fixed/.test(readFileSync(join('src', file), 'utf8')))
+    .filter((file) => {
+      const source = readFileSync(join('src', file), 'utf8')
+      return /fixed[^"'`]*\bbottom-0\b|\bbottom-0\b[^"'`]*fixed/.test(source) && !source.includes('useTyping()')
+    })
   expect(bars).toEqual([])
-  for (const file of ['components/logs/manual-log-shell.tsx', 'components/logs/photo-result.tsx', 'components/onboarding/onboarding-step.tsx']) {
-    expect(readFileSync(join('src', file), 'utf8')).toContain('bottom: KEYBOARD_BOTTOM')
-  }
+})
+
+it('reports typing only while a text field has focus on a touch screen', async () => {
+  const coarse = (matches: boolean) => Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches }) })
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  const field = document.body.appendChild(document.createElement('textarea'))
+  const button = document.body.appendChild(document.createElement('button'))
+
+  coarse(true)
+  const touch = renderHook(() => useTyping())
+  field.focus(); await settle()
+  expect(touch.result.current).toBe(true)
+  button.focus(); await settle()
+  expect(touch.result.current).toBe(false)
+
+  // With a mouse, Save stays put: hiding it on focus would pull it from under a click that blurs the field.
+  coarse(false)
+  const mouse = renderHook(() => useTyping())
+  field.focus(); await settle()
+  expect(mouse.result.current).toBe(false)
+  field.remove(); button.remove()
 })

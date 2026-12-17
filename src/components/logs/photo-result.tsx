@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Minus, Plus, RotateCcw, X } from 'lucide-react'
@@ -15,7 +15,7 @@ import { formatMacroKcal } from '@/lib/macros'
 import { reducedFade, spring } from '@/lib/motion'
 import { haptic } from '@/lib/platform/app'
 import { useOnline } from '@/lib/platform/network'
-import { KEYBOARD_BOTTOM, useKeyboardInset } from '@/lib/use-keyboard-inset'
+import { useTyping } from '@/lib/use-typing'
 import { useComposerStore } from '@/stores/composer.store'
 import { cn } from '@/lib/utils'
 import { ApiException } from '@/types/api.types'
@@ -54,9 +54,8 @@ export function PhotoResult({ file, meal, localDate, onRetake, onSearch, onGeo, 
     return () => reader.abort()
   }, [file])
   const [phase, setPhase] = useState<Phase>(online ? 'reading' : 'offline')
-  // The Log button rides on the keyboard while an amount or name is being typed (iPhone).
-  const logBar = useRef<HTMLDivElement>(null)
-  useKeyboardInset(logBar, phase === 'result')
+  // The Log button steps aside while an amount or name is being typed (Safari's floating ✓ toolbar would cover it).
+  const typing = useTyping()
   const [estimate, setEstimate] = useState<FoodEstimate | null>(null)
   const [items, setItems] = useState<PhotoItem[]>([])
   const [attempt, setAttempt] = useState(0)
@@ -343,9 +342,8 @@ export function PhotoResult({ file, meal, localDate, onRetake, onSearch, onGeo, 
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
           transition={reduce ? reducedFade : spring.sheet}
-          ref={logBar}
-          style={{ bottom: KEYBOARD_BOTTOM }}
-          className="fixed inset-x-0 z-30 pb-[calc(12px+var(--safe-bottom))] pt-3"
+          inert={typing || undefined}
+          className={cn('fixed inset-x-0 bottom-0 z-30 pb-[calc(12px+var(--safe-bottom))] pt-3 transition-[opacity,translate] duration-200 ease-out', typing && 'translate-y-4 opacity-0')}
         >
           <div className="mx-auto w-full max-w-md px-gutter">
             <PrimaryButton type="button" onClick={() => void log()} disabled={logging || kept.length === 0} aria-busy={logging} className="shadow-[var(--shadow-action)]">

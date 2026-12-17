@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Minus, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,7 +10,7 @@ import { OfflineBand } from '@/components/shared/offline-band'
 import { createLogWithStatus } from '@/lib/api/logs.api'
 import { haptic } from '@/lib/platform/app'
 import { cn } from '@/lib/utils'
-import { KEYBOARD_BOTTOM, useKeyboardInset } from '@/lib/use-keyboard-inset'
+import { useTyping } from '@/lib/use-typing'
 import type { CreateLogInput } from '@/types/logs.types'
 import { CARD, FIELD } from './log-ui'
 
@@ -41,8 +41,7 @@ export function ManualLogShell({
   children: ReactNode
 }) {
   const router = useRouter()
-  const saveBar = useRef<HTMLDivElement>(null)
-  useKeyboardInset(saveBar, true)
+  const typing = useTyping()
 
   return (
     <div className="mx-auto w-full max-w-md px-gutter pb-[calc(112px+var(--safe-bottom))]">
@@ -54,7 +53,8 @@ export function ManualLogShell({
       {failed ? (
         <p role="alert" className="mt-4 rounded-[16px] bg-macro-ochre/15 px-4 py-3 text-body-sm text-ink">Couldn&apos;t save. Check your connection and try again.</p>
       ) : null}
-      <div ref={saveBar} style={{ bottom: KEYBOARD_BOTTOM }} className="pointer-events-none fixed inset-x-0 z-30 pb-[calc(16px+var(--safe-bottom))] pt-3">
+      {/* Steps aside while the keyboard is up (Safari's floating ✓ toolbar would cover it) and returns when it closes. */}
+      <div className={cn('pointer-events-none fixed inset-x-0 bottom-0 z-30 pb-[calc(16px+var(--safe-bottom))] pt-3 transition-[opacity,translate] duration-200 ease-out', typing && 'translate-y-4 opacity-0')} inert={typing || undefined}>
         {/* No band behind Save: the app's tinted backdrop shows through, and the page pads its end clear of it. */}
         <div className="pointer-events-auto mx-auto w-full max-w-md px-gutter">
           <PrimaryButton type="button" onClick={onSave} disabled={saving} aria-busy={saving}>

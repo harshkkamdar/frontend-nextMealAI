@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion, type Transition } from 'framer-motion'
 import { PrimaryButton } from '@/components/ui/fiqr/primary-button'
 import { RoundButton } from '@/components/ui/fiqr/round-button'
@@ -8,7 +8,7 @@ import { arrivalDir, BEHIND, clearArrival, FRONT, type DepthDir } from '@/compon
 import { useEdgeSwipeBack } from '@/components/onboarding/edge-swipe'
 import { reducedFade, spring } from '@/lib/motion'
 import { cn } from '@/lib/utils'
-import { KEYBOARD_BOTTOM, useKeyboardInset } from '@/lib/use-keyboard-inset'
+import { useTyping } from '@/lib/use-typing'
 
 interface OnboardingStepProps {
   /** Unique per question so the content steps in depth between questions. */
@@ -50,9 +50,9 @@ const OUT = [0.23, 1, 0.32, 1] as const
  */
 export function OnboardingStep({ stepKey, progress, segments, question, why, onBack, cta = 'Continue', canContinue, busy, busyLabel = 'Saving…', onContinue, secondary, notice, bar = true, children }: OnboardingStepProps) {
   const reduce = useReducedMotion()
-  // Continue rides on the keyboard while a field is being typed (iPhone).
-  const chrome = useRef<HTMLDivElement>(null)
-  useKeyboardInset(chrome, true)
+  // Continue steps aside while a field is being typed (Safari's floating ✓ toolbar would cover it); Return submits.
+  const typing = useTyping()
+  const showBar = bar && !typing
   // Read once per mount: a cross-route depthTo arrival animates in; a first paint does not.
   const [arrival] = useState<DepthDir | null>(() => arrivalDir())
   const [from] = useState(() => shown)
@@ -121,7 +121,7 @@ export function OnboardingStep({ stepKey, progress, segments, question, why, onB
           </motion.div>
         </AnimatePresence>
 
-        <div ref={chrome} data-chrome style={{ bottom: KEYBOARD_BOTTOM }} className={cn('fixed inset-x-0 z-10 px-gutter pb-[calc(var(--safe-bottom)+16px)] pt-6 transition-[opacity,translate] duration-300 ease-out', 'page-in', !bar && 'pointer-events-none translate-y-4 opacity-0')} inert={!bar || undefined}>
+        <div data-chrome className={cn('fixed inset-x-0 bottom-0 z-10 px-gutter pb-[calc(var(--safe-bottom)+16px)] pt-6 transition-[opacity,translate] duration-300 ease-out', 'page-in', !showBar && 'pointer-events-none translate-y-4 opacity-0')} inert={!showBar || undefined}>
           {/* A short cream wash under the buttons so scrolled content fades out instead of running under them. */}
           <span aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-cream from-45% to-transparent" />
           {notice}
