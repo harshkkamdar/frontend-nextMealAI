@@ -64,6 +64,15 @@ it('steps every bottom-fixed bar aside while the keyboard is up', () => {
   expect(bars).toEqual([])
 })
 
+// 100vh is Safari's tallest view, 40 px taller than what shows, so a page sized to it stays scrolled under the
+// header after the keyboard closes. Page frames use svh (the visible height) or dvh.
+it('sizes pages to the visible height, never 100vh', () => {
+  const tall = readdirSync('src', { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx$/.test(file) && !file.includes('__tests__') && !file.includes('(lab)'))
+    .filter((file) => /\b(min-)?h-screen\b/.test(readFileSync(join('src', file), 'utf8')))
+  expect(tall).toEqual([])
+})
+
 it('reports typing only while a text field has focus on a touch screen', async () => {
   const coarse = (matches: boolean) => Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches }) })
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))

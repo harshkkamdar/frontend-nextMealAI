@@ -19,7 +19,7 @@ const PROSE = [
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-cream text-ink">
+    <div className="min-h-svh bg-cream text-ink">
       <div className="mx-auto max-w-[36rem] px-5 pb-20">
         <PublicHeader />
         <div className={`page-in mt-1 ${PROSE}`}>{children}</div>

@@ -195,7 +195,7 @@ function PageLayer({ layer, role, navMoving, front, sheet, children }: { layer: 
       data-route={layer.key}
       data-slid={layer.slid || undefined}
       data-lifted={lifted || undefined}
-      className={cn('min-h-screen w-full bg-background', !hidesTabBar(layer.key) && 'pb-[var(--tabbar-clearance)]')}
+      className={cn('min-h-svh w-full bg-background', !hidesTabBar(layer.key) && 'pb-[var(--tabbar-clearance)]')}
     >
       <Freeze live={live}>{children}</Freeze>
       {/* The dim also rides on the live page while a pop uncovers it, so pop is the exact reverse of push. */}

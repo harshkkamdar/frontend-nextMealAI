@@ -90,7 +90,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <AppSyncListeners />
       <GeoScreenContextProvider>
         {/* Each page layer carries its own tab bar clearance (route-frame.tsx), so a page kept under another keeps its height. */}
-        <div className="min-h-screen overflow-x-clip">
+        <div className="min-h-svh overflow-x-clip">
           <RouteFrame>{children}</RouteFrame>
           <LayoutGroup>
             <TabBar />
